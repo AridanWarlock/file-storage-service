@@ -1,7 +1,6 @@
 package download
 
 import (
-	"log/slog"
 	"mime"
 	"net/http"
 
@@ -9,16 +8,17 @@ import (
 	"file-storage-service/pkg/httpin"
 	"file-storage-service/pkg/httpout"
 	"file-storage-service/pkg/httpsrv"
+	"file-storage-service/pkg/logger"
 )
 
 type handler struct {
 	usecase Usecase
 	respond *httpout.Responder
-	logger  *slog.Logger
+	log     *logger.Logger
 }
 
-func Route(usecase Usecase, respond *httpout.Responder, logger *slog.Logger) httpsrv.Route {
-	h := handler{usecase: usecase, respond: respond, logger: logger}
+func Route(usecase Usecase, respond *httpout.Responder, log *logger.Logger) httpsrv.Route {
+	h := handler{usecase: usecase, respond: respond, log: log}
 	return httpsrv.Route{
 		Method:  http.MethodGet,
 		Path:    "/api/files/{id}/download",
@@ -39,7 +39,7 @@ func (h handler) downloadFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() {
 		if err := out.Content.Close(); err != nil {
-			h.logger.ErrorContext(r.Context(), "close download", "id", id, "error", err)
+			h.log.Error("close download", err, map[string]any{"id": id})
 		}
 	}()
 

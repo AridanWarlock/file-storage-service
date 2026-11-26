@@ -1,7 +1,7 @@
 package download
 
 import (
-	"log/slog"
+	"io"
 	"mime"
 	"net/http"
 	"net/http/httptest"
@@ -17,12 +17,13 @@ import (
 	"file-storage-service/pkg/errs"
 	"file-storage-service/pkg/httpout"
 	"file-storage-service/pkg/httpsrv"
+	"file-storage-service/pkg/logger"
 )
 
 func TestDownloadHandlerStreamsAttachmentAndClosesReader(t *testing.T) {
 	t.Parallel()
-	logger := slog.New(slog.DiscardHandler)
-	respond := httpout.NewResponder(logger)
+	log := logger.New(io.Discard)
+	respond := httpout.NewResponder(log)
 	usecase := NewMockUsecase(t)
 	file, err := domain.NewFile(1, domain.AttributesInput{
 		OriginalName: "отчёт.txt",
@@ -38,7 +39,7 @@ func TestDownloadHandlerStreamsAttachmentAndClosesReader(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodGet, "/api/files/1/download", nil)
 	response := httptest.NewRecorder()
-	httpsrv.NewMux(Route(usecase, respond, logger)).ServeHTTP(response, request)
+	httpsrv.NewMux(Route(usecase, respond, log)).ServeHTTP(response, request)
 
 	require.Equal(t, http.StatusOK, response.Code)
 	require.Equal(t, "data", response.Body.String())
@@ -52,15 +53,15 @@ func TestDownloadHandlerStreamsAttachmentAndClosesReader(t *testing.T) {
 
 func TestDownloadHandlerReturnsNotFound(t *testing.T) {
 	t.Parallel()
-	logger := slog.New(slog.DiscardHandler)
-	respond := httpout.NewResponder(logger)
+	log := logger.New(io.Discard)
+	respond := httpout.NewResponder(log)
 	usecase := NewMockUsecase(t)
 	usecase.EXPECT().DownloadFile(mock.Anything, Input{ID: 1}).
 		Return(Output{}, errs.NotFound).Once()
 
 	request := httptest.NewRequest(http.MethodGet, "/api/files/1/download", nil)
 	response := httptest.NewRecorder()
-	httpsrv.NewMux(Route(usecase, respond, logger)).ServeHTTP(response, request)
+	httpsrv.NewMux(Route(usecase, respond, log)).ServeHTTP(response, request)
 	require.Equal(t, http.StatusNotFound, response.Code)
 }
 

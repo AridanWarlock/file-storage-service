@@ -1,14 +1,14 @@
 package httpsrv
 
 import (
-	"log/slog"
 	"net/http"
 	"runtime/debug"
 
 	"file-storage-service/pkg/httpout"
+	"file-storage-service/pkg/logger"
 )
 
-func Recover(next http.Handler, respond *httpout.Responder, logger *slog.Logger) http.Handler {
+func Recover(next http.Handler, respond *httpout.Responder, log *logger.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writer := &responseWriter{ResponseWriter: w}
 		defer func() {
@@ -16,12 +16,12 @@ func Recover(next http.Handler, respond *httpout.Responder, logger *slog.Logger)
 				if recovered == http.ErrAbortHandler {
 					panic(recovered)
 				}
-				logger.ErrorContext(r.Context(), "panic serving HTTP request",
-					"method", r.Method,
-					"path", r.URL.Path,
-					"panic", recovered,
-					"stack", string(debug.Stack()),
-				)
+				log.Error("panic serving HTTP request", nil, map[string]any{
+					"method": r.Method,
+					"path":   r.URL.Path,
+					"panic":  recovered,
+					"stack":  string(debug.Stack()),
+				})
 				if writer.committed {
 					panic(http.ErrAbortHandler)
 				}

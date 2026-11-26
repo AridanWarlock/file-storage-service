@@ -3,7 +3,6 @@ package remove
 import (
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 
 	"file-storage-service/internal/domain"
@@ -11,6 +10,7 @@ import (
 	"file-storage-service/pkg/httpin"
 	"file-storage-service/pkg/httpout"
 	"file-storage-service/pkg/httpsrv"
+	"file-storage-service/pkg/logger"
 )
 
 const maxDeleteBodyBytes = 16 << 10
@@ -28,11 +28,11 @@ type response struct {
 type handler struct {
 	usecase Usecase
 	respond *httpout.Responder
-	logger  *slog.Logger
+	log     *logger.Logger
 }
 
-func Route(usecase Usecase, respond *httpout.Responder, logger *slog.Logger) httpsrv.Route {
-	h := handler{usecase: usecase, respond: respond, logger: logger}
+func Route(usecase Usecase, respond *httpout.Responder, log *logger.Logger) httpsrv.Route {
+	h := handler{usecase: usecase, respond: respond, log: log}
 	return httpsrv.Route{
 		Method:  http.MethodDelete,
 		Path:    "/api/files",
@@ -80,7 +80,7 @@ func (h handler) deleteFiles(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(failure.Cause, domain.ErrContentMissing):
 			code = "content_missing"
 		default:
-			h.logger.ErrorContext(r.Context(), "delete file", "id", failure.ID, "error", failure.Cause)
+			h.log.Error("delete file", failure.Cause, map[string]any{"id": failure.ID})
 		}
 		res.Errors = append(res.Errors, failureResponse{ID: int64(failure.ID), Code: code})
 	}

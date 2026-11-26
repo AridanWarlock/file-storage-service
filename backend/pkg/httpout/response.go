@@ -4,18 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"net/http"
 
 	"file-storage-service/pkg/errs"
+	"file-storage-service/pkg/logger"
 )
 
 type Responder struct {
-	logger *slog.Logger
+	log *logger.Logger
 }
 
-func NewResponder(logger *slog.Logger) *Responder {
-	return &Responder{logger: logger}
+func NewResponder(log *logger.Logger) *Responder {
+	return &Responder{log: log}
 }
 
 func (a *Responder) JSON(w http.ResponseWriter, r *http.Request, status int, value any) {
@@ -23,7 +23,10 @@ func (a *Responder) JSON(w http.ResponseWriter, r *http.Request, status int, val
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(value); err != nil {
-		a.logger.ErrorContext(r.Context(), "write JSON response", "error", err)
+		a.log.Error("write JSON response", err, map[string]any{
+			"method": r.Method,
+			"path":   r.URL.Path,
+		})
 	}
 }
 
@@ -36,7 +39,10 @@ func (a *Responder) Problem(w http.ResponseWriter, r *http.Request, status int, 
 func (a *Responder) Error(w http.ResponseWriter, r *http.Request, err error) {
 	status, message := classify(err)
 	if status == http.StatusInternalServerError {
-		a.logger.ErrorContext(r.Context(), "handle request", "method", r.Method, "path", r.URL.Path, "error", err)
+		a.log.Error("handle request", err, map[string]any{
+			"method": r.Method,
+			"path":   r.URL.Path,
+		})
 	}
 	a.Problem(w, r, status, message)
 }

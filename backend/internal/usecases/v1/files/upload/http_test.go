@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"io"
-	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -17,11 +16,12 @@ import (
 	"file-storage-service/pkg/errs"
 	"file-storage-service/pkg/httpin"
 	"file-storage-service/pkg/httpout"
+	"file-storage-service/pkg/logger"
 )
 
 func TestUploadHandlerYieldsMultipartFiles(t *testing.T) {
 	t.Parallel()
-	respond := httpout.NewResponder(slog.New(slog.DiscardHandler))
+	respond := httpout.NewResponder(logger.New(io.Discard))
 	usecase := NewMockUsecase(t)
 	usecase.EXPECT().UploadFiles(mock.Anything, mock.Anything).
 		Run(func(_ context.Context, input Input) {
@@ -75,7 +75,7 @@ func TestUploadHandlerRejectsWrongField(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/api/files", &body)
 	request.Header.Set("Content-Type", writer.FormDataContentType())
 	response := httptest.NewRecorder()
-	respond := httpout.NewResponder(slog.New(slog.DiscardHandler))
+	respond := httpout.NewResponder(logger.New(io.Discard))
 	Route(usecase, respond).Handler.ServeHTTP(response, request)
 	require.Equal(t, http.StatusBadRequest, response.Code)
 }
