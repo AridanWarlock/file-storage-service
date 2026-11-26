@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"file-storage-service/pkg/errs"
+	"filestorage/pkg/errs"
 )
 
 func TestRestoreFileValidatesPersistedMetadata(t *testing.T) {

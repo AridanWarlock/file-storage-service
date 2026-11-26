@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"file-storage-service/pkg/errs"
+	"filestorage/pkg/errs"
 )
 
 const connectTimeout = 5 * time.Second
@@ -19,8 +19,8 @@ const connectTimeout = 5 * time.Second
 var ErrBuildQuery = errors.New("build SQL query")
 
 type Config struct {
-	DSN     string
-	Timeout time.Duration
+	ConnectionString string
+	Timeout          time.Duration
 }
 
 type SQLizer interface {
@@ -44,7 +44,7 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 
-	pool, err := pgxpool.New(ctx, cfg.DSN)
+	pool, err := pgxpool.New(ctx, cfg.ConnectionString)
 	if err != nil {
 		return nil, fmt.Errorf("create PostgreSQL pool: %w", err)
 	}
@@ -84,14 +84,19 @@ func (c *Client) Selectx(ctx context.Context, dst any, query SQLizer) error {
 }
 
 func (c *Client) Execx(ctx context.Context, query SQLizer) error {
+	_, err := c.ExecRows(ctx, query)
+	return err
+}
+
+func (c *Client) ExecRows(ctx context.Context, query SQLizer) (int64, error) {
 	sql, args, err := build(query)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
-	_, err = c.executor(ctx).Exec(ctx, sql, args...)
-	return translate(err)
+	tag, err := c.executor(ctx).Exec(ctx, sql, args...)
+	return tag.RowsAffected(), translate(err)
 }
 
 func build(query SQLizer) (string, []any, error) {
@@ -105,6 +110,15 @@ func build(query SQLizer) (string, []any, error) {
 func translate(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("%w: %w", errs.NotFound, err)
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch pgErr.Code {
+		case "23505", "23503":
+			return fmt.Errorf("%w: %w", errs.Conflict, err)
+		case "40001", "40P01":
+			return fmt.Errorf("%w: %w", errs.Unavailable, err)
+		}
 	}
 	return err
 }

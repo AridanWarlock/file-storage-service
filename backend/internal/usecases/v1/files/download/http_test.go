@@ -13,16 +13,16 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"file-storage-service/internal/domain"
-	"file-storage-service/pkg/errs"
-	"file-storage-service/pkg/httpout"
-	"file-storage-service/pkg/httpsrv"
-	"file-storage-service/pkg/logger"
+	"filestorage/internal/domain"
+	"filestorage/pkg/errs"
+	"filestorage/pkg/httpout"
+	"filestorage/pkg/httpsrv"
+	"filestorage/pkg/logger"
 )
 
 func TestDownloadHandlerStreamsAttachmentAndClosesReader(t *testing.T) {
 	t.Parallel()
-	log := logger.New(io.Discard)
+	log := logger.NewWriter(io.Discard)
 	respond := httpout.NewResponder(log)
 	usecase := NewMockUsecase(t)
 	file, err := domain.NewFile(1, domain.AttributesInput{
@@ -37,7 +37,7 @@ func TestDownloadHandlerStreamsAttachmentAndClosesReader(t *testing.T) {
 	usecase.EXPECT().DownloadFile(mock.Anything, Input{ID: 1}).
 		Return(Output{File: file, Content: content}, nil).Once()
 
-	request := httptest.NewRequest(http.MethodGet, "/api/files/1/download", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/files/1/download", nil)
 	response := httptest.NewRecorder()
 	httpsrv.NewMux(Route(usecase, respond, log)).ServeHTTP(response, request)
 
@@ -53,13 +53,13 @@ func TestDownloadHandlerStreamsAttachmentAndClosesReader(t *testing.T) {
 
 func TestDownloadHandlerReturnsNotFound(t *testing.T) {
 	t.Parallel()
-	log := logger.New(io.Discard)
+	log := logger.NewWriter(io.Discard)
 	respond := httpout.NewResponder(log)
 	usecase := NewMockUsecase(t)
 	usecase.EXPECT().DownloadFile(mock.Anything, Input{ID: 1}).
 		Return(Output{}, errs.NotFound).Once()
 
-	request := httptest.NewRequest(http.MethodGet, "/api/files/1/download", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/files/1/download", nil)
 	response := httptest.NewRecorder()
 	httpsrv.NewMux(Route(usecase, respond, log)).ServeHTTP(response, request)
 	require.Equal(t, http.StatusNotFound, response.Code)

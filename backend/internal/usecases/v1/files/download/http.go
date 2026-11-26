@@ -4,30 +4,31 @@ import (
 	"mime"
 	"net/http"
 
-	"file-storage-service/internal/domain"
-	"file-storage-service/pkg/httpin"
-	"file-storage-service/pkg/httpout"
-	"file-storage-service/pkg/httpsrv"
-	"file-storage-service/pkg/logger"
+	"filestorage/internal/domain"
+	"filestorage/pkg/httpin"
+	"filestorage/pkg/httpout"
+	"filestorage/pkg/httpsrv"
+	"filestorage/pkg/logger"
 )
 
 type handler struct {
 	usecase Usecase
-	respond *httpout.Responder
-	log     *logger.Logger
+	respond httpout.Responder
+	log     logger.Logger
 }
 
-func Route(usecase Usecase, respond *httpout.Responder, log *logger.Logger) httpsrv.Route {
+func Route(usecase Usecase, respond httpout.Responder, log logger.Logger) httpsrv.Route {
 	h := handler{usecase: usecase, respond: respond, log: log}
 	return httpsrv.Route{
 		Method:  http.MethodGet,
-		Path:    "/api/files/{id}/download",
+		Version: "v1",
+		Path:    "/files/{id}/download",
 		Handler: h.downloadFile,
 	}
 }
 
 func (h handler) downloadFile(w http.ResponseWriter, r *http.Request) {
-	id, err := httpin.Decimal(r.PathValue("id"), 64)
+	id, err := httpin.Int64(r.PathValue("id"))
 	if err != nil {
 		h.respond.Error(w, r, err)
 		return
@@ -39,7 +40,7 @@ func (h handler) downloadFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() {
 		if err := out.Content.Close(); err != nil {
-			h.log.Error("close download", err, map[string]any{"id": id})
+			h.log.Error().Err(err).Int64("id", id).Msg("close download")
 		}
 	}()
 

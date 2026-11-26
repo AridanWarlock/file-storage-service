@@ -1,40 +1,52 @@
 package logger
 
 import (
+	"fmt"
 	"io"
-	"log"
-	"strings"
+	"os"
 
 	"github.com/rs/zerolog"
 )
 
-type Logger struct {
+type Event = zerolog.Event
+
+type Logger interface {
+	Info() *Event
+	Error() *Event
+}
+
+type Config struct {
+	Level  string `env:"LOG_LEVEL" envDefault:"info"`
+	Format string `env:"LOG_FORMAT" envDefault:"json"`
+}
+
+type Zerolog struct {
 	base zerolog.Logger
 }
 
-func New(output io.Writer) *Logger {
-	return &Logger{
+func New(cfg Config) (*Zerolog, error) {
+	level, err := zerolog.ParseLevel(cfg.Level)
+	if err != nil {
+		return nil, fmt.Errorf("parse LOG_LEVEL: %w", err)
+	}
+	var output io.Writer = os.Stdout
+	switch cfg.Format {
+	case "json":
+	case "console":
+		output = zerolog.ConsoleWriter{Out: output}
+	default:
+		return nil, fmt.Errorf("invalid LOG_FORMAT %q", cfg.Format)
+	}
+	logger := NewWriter(output)
+	logger.base = logger.base.Level(level)
+	return logger, nil
+}
+
+func NewWriter(output io.Writer) *Zerolog {
+	return &Zerolog{
 		base: zerolog.New(zerolog.SyncWriter(output)).With().Timestamp().Logger(),
 	}
 }
 
-func (l *Logger) Info(message string, fields map[string]any) {
-	l.base.Info().Fields(fields).Msg(message)
-}
-
-func (l *Logger) Error(message string, err error, fields map[string]any) {
-	l.base.Error().Err(err).Fields(fields).Msg(message)
-}
-
-func (l *Logger) StdlibErrorLogger() *log.Logger {
-	return log.New(errorWriter{logger: l}, "", 0)
-}
-
-type errorWriter struct {
-	logger *Logger
-}
-
-func (w errorWriter) Write(p []byte) (int, error) {
-	w.logger.Error(strings.TrimSuffix(string(p), "\n"), nil, nil)
-	return len(p), nil
-}
+func (l *Zerolog) Info() *Event  { return l.base.Info() }
+func (l *Zerolog) Error() *Event { return l.base.Error() }

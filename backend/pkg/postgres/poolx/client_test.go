@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/puddle/v2"
 	"github.com/stretchr/testify/require"
 
-	"file-storage-service/pkg/errs"
+	"filestorage/pkg/errs"
 )
 
 func TestFailedPingClosesPool(t *testing.T) {

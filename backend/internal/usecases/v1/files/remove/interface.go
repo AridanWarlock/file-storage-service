@@ -3,8 +3,8 @@ package remove
 import (
 	"context"
 
-	"file-storage-service/internal/domain"
-	"file-storage-service/pkg/validate"
+	"filestorage/internal/domain"
+	"filestorage/pkg/validate"
 )
 
 const MaxIDs = 100
@@ -14,27 +14,9 @@ type Input struct {
 }
 
 func (in Input) Validate() error {
-	if err := validate.V(len(in.IDs) > 0 && len(in.IDs) <= MaxIDs, "provide between 1 and 100 file IDs"); err != nil {
-		return err
-	}
-	for _, id := range in.IDs {
-		if err := id.Validate(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-type Failure struct {
-	ID    domain.FileID
-	Cause error
-}
-
-type Output struct {
-	DeletedIDs []domain.FileID
-	Failures   []Failure
+	return validate.Check(validate.V.Var(in.IDs, "min=1,max=100,dive,gt=0"))
 }
 
 type Usecase interface {
-	DeleteFiles(context.Context, Input) (Output, error)
+	DeleteFiles(ctx context.Context, in Input) error
 }

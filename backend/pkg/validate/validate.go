@@ -3,12 +3,16 @@ package validate
 import (
 	"fmt"
 
-	"file-storage-service/pkg/errs"
+	"github.com/go-playground/validator/v10"
+
+	"filestorage/pkg/errs"
 )
 
-func V(valid bool, message string) error {
-	if valid {
-		return nil
+var V = validator.New(validator.WithRequiredStructEnabled())
+
+func Check(err error) error {
+	if err != nil {
+		return fmt.Errorf("%w: %w", errs.InvalidInput, err)
 	}
-	return fmt.Errorf("%w: %s", errs.InvalidInput, message)
+	return nil
 }

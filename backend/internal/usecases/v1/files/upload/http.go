@@ -1,95 +1,81 @@
 package upload
 
 import (
-	"errors"
 	"fmt"
-	"io"
-	"iter"
-	"mime/multipart"
 	"net/http"
+	"time"
 
-	"file-storage-service/internal/transport/filemeta"
-	"file-storage-service/pkg/errs"
-	"file-storage-service/pkg/httpin"
-	"file-storage-service/pkg/httpout"
-	"file-storage-service/pkg/httpsrv"
+	"filestorage/internal/domain"
+	"filestorage/pkg/errs"
+	"filestorage/pkg/httpin"
+	"filestorage/pkg/httpout"
+	"filestorage/pkg/httpsrv"
 )
 
-const MaxBodyBytes = 64 << 20
+const MaxBodyBytes = 64 << 20 // 64 MiB including multipart overhead.
 
 type handler struct {
 	usecase Usecase
-	respond *httpout.Responder
+	respond httpout.Responder
 }
 
-func Route(usecase Usecase, respond *httpout.Responder) httpsrv.Route {
+type fileResponse struct {
+	ID         domain.FileID `json:"id"`
+	FileName   string        `json:"fileName"`
+	FileSize   int64         `json:"fileSize"`
+	UploadDate time.Time     `json:"uploadDate"`
+	MIMEType   string        `json:"mimeType"`
+}
+
+func Route(usecase Usecase, respond httpout.Responder) httpsrv.Route {
 	h := handler{usecase: usecase, respond: respond}
-	return httpsrv.Route{
-		Method:  http.MethodPost,
-		Path:    "/api/files",
-		Handler: h.uploadFiles,
-	}
+	return httpsrv.Route{Method: http.MethodPost, Version: "v1", Path: "/files", Handler: h.uploadFiles}
 }
 
 func (h handler) uploadFiles(w http.ResponseWriter, r *http.Request) {
-	if !httpin.HasMediaType(r, "multipart/form-data") {
-		h.respond.Problem(w, r, http.StatusUnsupportedMediaType, "expected multipart/form-data")
-		return
-	}
-	if r.ContentLength > MaxBodyBytes {
-		h.respond.Error(w, r, errs.TooLarge)
-		return
-	}
-	httpin.LimitBody(w, r, MaxBodyBytes)
-	reader, err := r.MultipartReader()
-	if err != nil {
-		h.respond.Error(w, r, fmt.Errorf("%w: %w", errs.InvalidInput, err))
-		return
-	}
-
-	out, err := h.usecase.UploadFiles(r.Context(), Input{Files: multipartFiles(reader, r.Body)})
+	form, err := httpin.ReadMultipart(w, r, MaxBodyBytes)
 	if err != nil {
 		h.respond.Error(w, r, err)
 		return
 	}
-	h.respond.JSON(w, r, http.StatusCreated, filemeta.FromFiles(out.Files))
-}
+	defer func() { _ = form.RemoveAll() }()
 
-func multipartFiles(reader *multipart.Reader, body io.Reader) iter.Seq2[File, error] {
-	return func(yield func(File, error) bool) {
-		for {
-			part, err := reader.NextRawPart()
-			if err == io.EOF {
-				// The multipart parser stops at its final boundary. The request limit includes the epilogue.
-				if _, err := io.Copy(io.Discard, body); err != nil {
-					yield(File{}, fmt.Errorf("%w: read multipart epilogue: %w", errs.InvalidInput, err))
-				}
-				return
-			}
-			if err != nil {
-				yield(File{}, fmt.Errorf("%w: %w", errs.InvalidInput, err))
-				return
-			}
-			name := part.FileName()
-			if part.FormName() != "files" || name == "" || part.Header.Get("Content-Transfer-Encoding") != "" {
-				yield(File{}, fmt.Errorf("%w: expected a file in the files field", errs.InvalidInput))
-				return
-			}
-			if !yield(File{Name: name, Content: multipartContent{part}}, nil) {
-				return
-			}
+	headers := form.File["files"]
+	if len(form.Value) != 0 || len(form.File) != 1 || len(headers) == 0 {
+		h.respond.Error(w, r, fmt.Errorf("%w: expected file parts in the files field", errs.InvalidInput))
+		return
+	}
+	if len(headers) > MaxFiles {
+		h.respond.Error(w, r, errs.TooLarge)
+		return
+	}
+	input := Input{Files: make([]File, 0, len(headers))}
+	for _, header := range headers {
+		if header.Size > MaxFileBytes {
+			h.respond.Error(w, r, errs.TooLarge)
+			return
+		}
+		reader, err := header.Open()
+		if err != nil {
+			h.respond.Error(w, r, fmt.Errorf("open multipart file: %w", err))
+			return
+		}
+		defer func() { _ = reader.Close() }()
+		input.Files = append(input.Files, File{Name: header.Filename, Content: reader})
+	}
+
+	out, err := h.usecase.UploadFiles(r.Context(), input)
+	if err != nil {
+		h.respond.Error(w, r, err)
+		return
+	}
+	response := make([]fileResponse, len(out.Files))
+	for i, file := range out.Files {
+		a := file.Attributes()
+		response[i] = fileResponse{
+			ID: file.ID(), FileName: a.OriginalName(), FileSize: a.Size(),
+			UploadDate: a.UploadedAt(), MIMEType: a.MIMEType(),
 		}
 	}
-}
-
-type multipartContent struct {
-	part *multipart.Part
-}
-
-func (content multipartContent) Read(p []byte) (int, error) {
-	n, err := content.part.Read(p)
-	if err != nil && !errors.Is(err, io.EOF) {
-		return n, fmt.Errorf("%w: %w", errs.InvalidInput, err)
-	}
-	return n, err
+	h.respond.JSON(w, r, http.StatusAccepted, response)
 }

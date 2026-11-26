@@ -1,17 +1,12 @@
-x-postgres-client: &postgres-client
-  PGHOST: db
-  PGDATABASE: ${POSTGRES_DB:-file_storage}
-  PGUSER: ${POSTGRES_USER:-file_storage}
-  PGPASSWORD: ${POSTGRES_PASSWORD:-file_storage_dev}
-  PGSSLMODE: disable
+x-postgres-env: &postgres-env
+  POSTGRES_DB: ${POSTGRES_DB:-file_storage}
+  POSTGRES_USER: ${POSTGRES_USER:-file_storage}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-file_storage_dev}
 
 services:
   db:
     image: postgres:17-alpine
-    environment:
-      POSTGRES_DB: ${POSTGRES_DB:-file_storage}
-      POSTGRES_USER: ${POSTGRES_USER:-file_storage}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-file_storage_dev}
+    environment: *postgres-env
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
@@ -28,7 +23,10 @@ services:
       args:
         GOOSE_VERSION: v3.27.0
     environment:
-      <<: *postgres-client
+      PGHOST: db
+      PGDATABASE: ${POSTGRES_DB:-file_storage}
+      PGUSER: ${POSTGRES_USER:-file_storage}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-file_storage_dev}
       GOOSE_DRIVER: postgres
       GOOSE_DBSTRING: sslmode=disable
     depends_on:
@@ -41,11 +39,17 @@ services:
       dockerfile: cmd/Dockerfile
       target: app
     environment:
-      <<: *postgres-client
+      <<: *postgres-env
+      POSTGRES_HOST: db
+      POSTGRES_SSLMODE: disable
       HTTP_ADDRESS: ":8080"
       UPLOADS_DIR: /app/uploads
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
     user: "${FSS_USER:-0:0}"
     read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m,mode=1777
     security_opt:
       - no-new-privileges:true
     stop_grace_period: 15s

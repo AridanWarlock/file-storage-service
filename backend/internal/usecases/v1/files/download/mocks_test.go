@@ -8,9 +8,10 @@ import (
 	"context"
 	"io"
 
+	"github.com/google/uuid"
 	mock "github.com/stretchr/testify/mock"
 
-	"file-storage-service/internal/domain"
+	"filestorage/internal/domain"
 )
 
 // NewMockUsecase creates a new instance of MockUsecase. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -50,8 +51,8 @@ func (_m *MockUsecase) EXPECT() *MockUsecase_Expecter {
 }
 
 // DownloadFile provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) DownloadFile(context1 context.Context, input Input) (Output, error) {
-	ret := _mock.Called(context1, input)
+func (_mock *MockUsecase) DownloadFile(ctx context.Context, in Input) (Output, error) {
+	ret := _mock.Called(ctx, in)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DownloadFile")
@@ -60,15 +61,15 @@ func (_mock *MockUsecase) DownloadFile(context1 context.Context, input Input) (O
 	var r0 Output
 	var r1 error
 	if returnFunc, ok := ret.Get(0).(func(context.Context, Input) (Output, error)); ok {
-		return returnFunc(context1, input)
+		return returnFunc(ctx, in)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, Input) Output); ok {
-		r0 = returnFunc(context1, input)
+		r0 = returnFunc(ctx, in)
 	} else {
 		r0 = ret.Get(0).(Output)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, Input) error); ok {
-		r1 = returnFunc(context1, input)
+		r1 = returnFunc(ctx, in)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -81,13 +82,13 @@ type MockUsecase_DownloadFile_Call struct {
 }
 
 // DownloadFile is a helper method to define mock.On call
-//   - context1 context.Context
-//   - input Input
-func (_e *MockUsecase_Expecter) DownloadFile(context1 any, input any) *MockUsecase_DownloadFile_Call {
-	return &MockUsecase_DownloadFile_Call{Call: _e.mock.On("DownloadFile", context1, input)}
+//   - ctx context.Context
+//   - in Input
+func (_e *MockUsecase_Expecter) DownloadFile(ctx any, in any) *MockUsecase_DownloadFile_Call {
+	return &MockUsecase_DownloadFile_Call{Call: _e.mock.On("DownloadFile", ctx, in)}
 }
 
-func (_c *MockUsecase_DownloadFile_Call) Run(run func(context1 context.Context, input Input)) *MockUsecase_DownloadFile_Call {
+func (_c *MockUsecase_DownloadFile_Call) Run(run func(ctx context.Context, in Input)) *MockUsecase_DownloadFile_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -110,7 +111,7 @@ func (_c *MockUsecase_DownloadFile_Call) Return(output Output, err error) *MockU
 	return _c
 }
 
-func (_c *MockUsecase_DownloadFile_Call) RunAndReturn(run func(context1 context.Context, input Input) (Output, error)) *MockUsecase_DownloadFile_Call {
+func (_c *MockUsecase_DownloadFile_Call) RunAndReturn(run func(ctx context.Context, in Input) (Output, error)) *MockUsecase_DownloadFile_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -151,45 +152,45 @@ func (_m *MockPostgres) EXPECT() *MockPostgres_Expecter {
 	return &MockPostgres_Expecter{mock: &_m.Mock}
 }
 
-// FindFile provides a mock function for the type MockPostgres
-func (_mock *MockPostgres) FindFile(context1 context.Context, fileID domain.FileID) (domain.File, error) {
-	ret := _mock.Called(context1, fileID)
+// GetFileByID provides a mock function for the type MockPostgres
+func (_mock *MockPostgres) GetFileByID(ctx context.Context, id domain.FileID) (domain.File, error) {
+	ret := _mock.Called(ctx, id)
 
 	if len(ret) == 0 {
-		panic("no return value specified for FindFile")
+		panic("no return value specified for GetFileByID")
 	}
 
 	var r0 domain.File
 	var r1 error
 	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileID) (domain.File, error)); ok {
-		return returnFunc(context1, fileID)
+		return returnFunc(ctx, id)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileID) domain.File); ok {
-		r0 = returnFunc(context1, fileID)
+		r0 = returnFunc(ctx, id)
 	} else {
 		r0 = ret.Get(0).(domain.File)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.FileID) error); ok {
-		r1 = returnFunc(context1, fileID)
+		r1 = returnFunc(ctx, id)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockPostgres_FindFile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FindFile'
-type MockPostgres_FindFile_Call struct {
+// MockPostgres_GetFileByID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetFileByID'
+type MockPostgres_GetFileByID_Call struct {
 	*mock.Call
 }
 
-// FindFile is a helper method to define mock.On call
-//   - context1 context.Context
-//   - fileID domain.FileID
-func (_e *MockPostgres_Expecter) FindFile(context1 any, fileID any) *MockPostgres_FindFile_Call {
-	return &MockPostgres_FindFile_Call{Call: _e.mock.On("FindFile", context1, fileID)}
+// GetFileByID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id domain.FileID
+func (_e *MockPostgres_Expecter) GetFileByID(ctx any, id any) *MockPostgres_GetFileByID_Call {
+	return &MockPostgres_GetFileByID_Call{Call: _e.mock.On("GetFileByID", ctx, id)}
 }
 
-func (_c *MockPostgres_FindFile_Call) Run(run func(context1 context.Context, fileID domain.FileID)) *MockPostgres_FindFile_Call {
+func (_c *MockPostgres_GetFileByID_Call) Run(run func(ctx context.Context, id domain.FileID)) *MockPostgres_GetFileByID_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -207,27 +208,27 @@ func (_c *MockPostgres_FindFile_Call) Run(run func(context1 context.Context, fil
 	return _c
 }
 
-func (_c *MockPostgres_FindFile_Call) Return(file domain.File, err error) *MockPostgres_FindFile_Call {
+func (_c *MockPostgres_GetFileByID_Call) Return(file domain.File, err error) *MockPostgres_GetFileByID_Call {
 	_c.Call.Return(file, err)
 	return _c
 }
 
-func (_c *MockPostgres_FindFile_Call) RunAndReturn(run func(context1 context.Context, fileID domain.FileID) (domain.File, error)) *MockPostgres_FindFile_Call {
+func (_c *MockPostgres_GetFileByID_Call) RunAndReturn(run func(ctx context.Context, id domain.FileID) (domain.File, error)) *MockPostgres_GetFileByID_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// NewMockFileStorage creates a new instance of MockFileStorage. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
+// NewMockVolume creates a new instance of MockVolume. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
-func NewMockFileStorage(t interface {
+func NewMockVolume(t interface {
 	mock.TestingT
 	Cleanup(func())
-}) *MockFileStorage {
+}) *MockVolume {
 	if helper, ok := t.(interface{ Helper() }); ok {
 		helper.Helper()
 	}
 
-	mock := &MockFileStorage{}
+	mock := &MockVolume{}
 	mock.Mock.Test(t)
 
 	t.Cleanup(func() {
@@ -240,22 +241,22 @@ func NewMockFileStorage(t interface {
 	return mock
 }
 
-// MockFileStorage is an autogenerated mock type for the FileStorage type
-type MockFileStorage struct {
+// MockVolume is an autogenerated mock type for the Volume type
+type MockVolume struct {
 	mock.Mock
 }
 
-type MockFileStorage_Expecter struct {
+type MockVolume_Expecter struct {
 	mock *mock.Mock
 }
 
-func (_m *MockFileStorage) EXPECT() *MockFileStorage_Expecter {
-	return &MockFileStorage_Expecter{mock: &_m.Mock}
+func (_m *MockVolume) EXPECT() *MockVolume_Expecter {
+	return &MockVolume_Expecter{mock: &_m.Mock}
 }
 
-// Open provides a mock function for the type MockFileStorage
-func (_mock *MockFileStorage) Open(s string) (io.ReadSeekCloser, error) {
-	ret := _mock.Called(s)
+// Open provides a mock function for the type MockVolume
+func (_mock *MockVolume) Open(id uuid.UUID) (io.ReadSeekCloser, error) {
+	ret := _mock.Called(id)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Open")
@@ -263,40 +264,40 @@ func (_mock *MockFileStorage) Open(s string) (io.ReadSeekCloser, error) {
 
 	var r0 io.ReadSeekCloser
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(string) (io.ReadSeekCloser, error)); ok {
-		return returnFunc(s)
+	if returnFunc, ok := ret.Get(0).(func(uuid.UUID) (io.ReadSeekCloser, error)); ok {
+		return returnFunc(id)
 	}
-	if returnFunc, ok := ret.Get(0).(func(string) io.ReadSeekCloser); ok {
-		r0 = returnFunc(s)
+	if returnFunc, ok := ret.Get(0).(func(uuid.UUID) io.ReadSeekCloser); ok {
+		r0 = returnFunc(id)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(io.ReadSeekCloser)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(string) error); ok {
-		r1 = returnFunc(s)
+	if returnFunc, ok := ret.Get(1).(func(uuid.UUID) error); ok {
+		r1 = returnFunc(id)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockFileStorage_Open_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Open'
-type MockFileStorage_Open_Call struct {
+// MockVolume_Open_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Open'
+type MockVolume_Open_Call struct {
 	*mock.Call
 }
 
 // Open is a helper method to define mock.On call
-//   - s string
-func (_e *MockFileStorage_Expecter) Open(s any) *MockFileStorage_Open_Call {
-	return &MockFileStorage_Open_Call{Call: _e.mock.On("Open", s)}
+//   - id uuid.UUID
+func (_e *MockVolume_Expecter) Open(id any) *MockVolume_Open_Call {
+	return &MockVolume_Open_Call{Call: _e.mock.On("Open", id)}
 }
 
-func (_c *MockFileStorage_Open_Call) Run(run func(s string)) *MockFileStorage_Open_Call {
+func (_c *MockVolume_Open_Call) Run(run func(id uuid.UUID)) *MockVolume_Open_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 string
+		var arg0 uuid.UUID
 		if args[0] != nil {
-			arg0 = args[0].(string)
+			arg0 = args[0].(uuid.UUID)
 		}
 		run(
 			arg0,
@@ -305,12 +306,12 @@ func (_c *MockFileStorage_Open_Call) Run(run func(s string)) *MockFileStorage_Op
 	return _c
 }
 
-func (_c *MockFileStorage_Open_Call) Return(readSeekCloser io.ReadSeekCloser, err error) *MockFileStorage_Open_Call {
+func (_c *MockVolume_Open_Call) Return(readSeekCloser io.ReadSeekCloser, err error) *MockVolume_Open_Call {
 	_c.Call.Return(readSeekCloser, err)
 	return _c
 }
 
-func (_c *MockFileStorage_Open_Call) RunAndReturn(run func(s string) (io.ReadSeekCloser, error)) *MockFileStorage_Open_Call {
+func (_c *MockVolume_Open_Call) RunAndReturn(run func(id uuid.UUID) (io.ReadSeekCloser, error)) *MockVolume_Open_Call {
 	_c.Call.Return(run)
 	return _c
 }

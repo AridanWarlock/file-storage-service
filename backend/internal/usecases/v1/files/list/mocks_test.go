@@ -9,8 +9,8 @@ import (
 
 	mock "github.com/stretchr/testify/mock"
 
-	"file-storage-service/internal/domain"
-	"file-storage-service/pkg/core"
+	"filestorage/internal/domain"
+	"filestorage/pkg/core"
 )
 
 // NewMockUsecase creates a new instance of MockUsecase. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -50,8 +50,8 @@ func (_m *MockUsecase) EXPECT() *MockUsecase_Expecter {
 }
 
 // ListFiles provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) ListFiles(context1 context.Context, input Input) (Output, error) {
-	ret := _mock.Called(context1, input)
+func (_mock *MockUsecase) ListFiles(ctx context.Context, in Input) (Output, error) {
+	ret := _mock.Called(ctx, in)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListFiles")
@@ -60,15 +60,15 @@ func (_mock *MockUsecase) ListFiles(context1 context.Context, input Input) (Outp
 	var r0 Output
 	var r1 error
 	if returnFunc, ok := ret.Get(0).(func(context.Context, Input) (Output, error)); ok {
-		return returnFunc(context1, input)
+		return returnFunc(ctx, in)
 	}
 	if returnFunc, ok := ret.Get(0).(func(context.Context, Input) Output); ok {
-		r0 = returnFunc(context1, input)
+		r0 = returnFunc(ctx, in)
 	} else {
 		r0 = ret.Get(0).(Output)
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, Input) error); ok {
-		r1 = returnFunc(context1, input)
+		r1 = returnFunc(ctx, in)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -81,13 +81,13 @@ type MockUsecase_ListFiles_Call struct {
 }
 
 // ListFiles is a helper method to define mock.On call
-//   - context1 context.Context
-//   - input Input
-func (_e *MockUsecase_Expecter) ListFiles(context1 any, input any) *MockUsecase_ListFiles_Call {
-	return &MockUsecase_ListFiles_Call{Call: _e.mock.On("ListFiles", context1, input)}
+//   - ctx context.Context
+//   - in Input
+func (_e *MockUsecase_Expecter) ListFiles(ctx any, in any) *MockUsecase_ListFiles_Call {
+	return &MockUsecase_ListFiles_Call{Call: _e.mock.On("ListFiles", ctx, in)}
 }
 
-func (_c *MockUsecase_ListFiles_Call) Run(run func(context1 context.Context, input Input)) *MockUsecase_ListFiles_Call {
+func (_c *MockUsecase_ListFiles_Call) Run(run func(ctx context.Context, in Input)) *MockUsecase_ListFiles_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -110,7 +110,7 @@ func (_c *MockUsecase_ListFiles_Call) Return(output Output, err error) *MockUsec
 	return _c
 }
 
-func (_c *MockUsecase_ListFiles_Call) RunAndReturn(run func(context1 context.Context, input Input) (Output, error)) *MockUsecase_ListFiles_Call {
+func (_c *MockUsecase_ListFiles_Call) RunAndReturn(run func(ctx context.Context, in Input) (Output, error)) *MockUsecase_ListFiles_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -152,8 +152,8 @@ func (_m *MockPostgres) EXPECT() *MockPostgres_Expecter {
 }
 
 // ListFiles provides a mock function for the type MockPostgres
-func (_mock *MockPostgres) ListFiles(context1 context.Context, fileID *domain.FileID, pageLimit *core.PageLimit) ([]domain.File, error) {
-	ret := _mock.Called(context1, fileID, pageLimit)
+func (_mock *MockPostgres) ListFiles(ctx context.Context, filter domain.FileQuery, limit core.PageLimit) ([]domain.File, error) {
+	ret := _mock.Called(ctx, filter, limit)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListFiles")
@@ -161,18 +161,18 @@ func (_mock *MockPostgres) ListFiles(context1 context.Context, fileID *domain.Fi
 
 	var r0 []domain.File
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *domain.FileID, *core.PageLimit) ([]domain.File, error)); ok {
-		return returnFunc(context1, fileID, pageLimit)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileQuery, core.PageLimit) ([]domain.File, error)); ok {
+		return returnFunc(ctx, filter, limit)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, *domain.FileID, *core.PageLimit) []domain.File); ok {
-		r0 = returnFunc(context1, fileID, pageLimit)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileQuery, core.PageLimit) []domain.File); ok {
+		r0 = returnFunc(ctx, filter, limit)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]domain.File)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, *domain.FileID, *core.PageLimit) error); ok {
-		r1 = returnFunc(context1, fileID, pageLimit)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.FileQuery, core.PageLimit) error); ok {
+		r1 = returnFunc(ctx, filter, limit)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -185,26 +185,26 @@ type MockPostgres_ListFiles_Call struct {
 }
 
 // ListFiles is a helper method to define mock.On call
-//   - context1 context.Context
-//   - fileID *domain.FileID
-//   - pageLimit *core.PageLimit
-func (_e *MockPostgres_Expecter) ListFiles(context1 any, fileID any, pageLimit any) *MockPostgres_ListFiles_Call {
-	return &MockPostgres_ListFiles_Call{Call: _e.mock.On("ListFiles", context1, fileID, pageLimit)}
+//   - ctx context.Context
+//   - filter domain.FileQuery
+//   - limit core.PageLimit
+func (_e *MockPostgres_Expecter) ListFiles(ctx any, filter any, limit any) *MockPostgres_ListFiles_Call {
+	return &MockPostgres_ListFiles_Call{Call: _e.mock.On("ListFiles", ctx, filter, limit)}
 }
 
-func (_c *MockPostgres_ListFiles_Call) Run(run func(context1 context.Context, fileID *domain.FileID, pageLimit *core.PageLimit)) *MockPostgres_ListFiles_Call {
+func (_c *MockPostgres_ListFiles_Call) Run(run func(ctx context.Context, filter domain.FileQuery, limit core.PageLimit)) *MockPostgres_ListFiles_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 *domain.FileID
+		var arg1 domain.FileQuery
 		if args[1] != nil {
-			arg1 = args[1].(*domain.FileID)
+			arg1 = args[1].(domain.FileQuery)
 		}
-		var arg2 *core.PageLimit
+		var arg2 core.PageLimit
 		if args[2] != nil {
-			arg2 = args[2].(*core.PageLimit)
+			arg2 = args[2].(core.PageLimit)
 		}
 		run(
 			arg0,
@@ -220,7 +220,7 @@ func (_c *MockPostgres_ListFiles_Call) Return(files []domain.File, err error) *M
 	return _c
 }
 
-func (_c *MockPostgres_ListFiles_Call) RunAndReturn(run func(context1 context.Context, fileID *domain.FileID, pageLimit *core.PageLimit) ([]domain.File, error)) *MockPostgres_ListFiles_Call {
+func (_c *MockPostgres_ListFiles_Call) RunAndReturn(run func(ctx context.Context, filter domain.FileQuery, limit core.PageLimit) ([]domain.File, error)) *MockPostgres_ListFiles_Call {
 	_c.Call.Return(run)
 	return _c
 }

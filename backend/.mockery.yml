@@ -4,7 +4,7 @@ formatter: gofmt
 pkgname: '{{.SrcPackageName}}'
 template: testify
 packages:
-  file-storage-service/internal/usecases:
+  filestorage/internal/usecases:
     config:
       recursive: true
       all: true

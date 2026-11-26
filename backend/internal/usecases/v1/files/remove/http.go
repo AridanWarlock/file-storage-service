@@ -1,88 +1,62 @@
 package remove
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 
-	"file-storage-service/internal/domain"
-	"file-storage-service/pkg/errs"
-	"file-storage-service/pkg/httpin"
-	"file-storage-service/pkg/httpout"
-	"file-storage-service/pkg/httpsrv"
-	"file-storage-service/pkg/logger"
+	"filestorage/internal/domain"
+	"filestorage/pkg/errs"
+	"filestorage/pkg/httpin"
+	"filestorage/pkg/httpout"
+	"filestorage/pkg/httpsrv"
 )
-
-const maxDeleteBodyBytes = 16 << 10
-
-type failureResponse struct {
-	ID   int64  `json:"id"`
-	Code string `json:"code"`
-}
-
-type response struct {
-	DeletedIDs []int64           `json:"deletedIds"`
-	Errors     []failureResponse `json:"errors"`
-}
 
 type handler struct {
 	usecase Usecase
-	respond *httpout.Responder
-	log     *logger.Logger
+	respond httpout.Responder
 }
 
-func Route(usecase Usecase, respond *httpout.Responder, log *logger.Logger) httpsrv.Route {
-	h := handler{usecase: usecase, respond: respond, log: log}
-	return httpsrv.Route{
-		Method:  http.MethodDelete,
-		Path:    "/api/files",
-		Handler: h.deleteFiles,
-	}
+func Route(usecase Usecase, respond httpout.Responder) httpsrv.Route {
+	h := handler{usecase: usecase, respond: respond}
+	return httpsrv.Route{Method: http.MethodDelete, Version: "v1", Path: "/files", Handler: h.deleteFiles}
 }
 
 func (h handler) deleteFiles(w http.ResponseWriter, r *http.Request) {
-	if !httpin.HasMediaType(r, "application/json") {
-		h.respond.Problem(w, r, http.StatusUnsupportedMediaType, "expected application/json")
-		return
-	}
-
-	var request []int64
-	if err := httpin.DecodeJSON(w, r, maxDeleteBodyBytes, &request); err != nil {
-		h.respond.Error(w, r, err)
-		return
-	}
-	if request == nil {
-		h.respond.Error(w, r, fmt.Errorf("%w: expected an array of file IDs", errs.InvalidInput))
-		return
-	}
-	ids := make([]domain.FileID, len(request))
-	for i, id := range request {
-		ids[i] = domain.FileID(id)
-	}
-	out, err := h.usecase.DeleteFiles(r.Context(), Input{IDs: ids})
+	in, err := parseIDs(r.URL.RawQuery)
 	if err != nil {
 		h.respond.Error(w, r, err)
 		return
 	}
+	if r.ContentLength != 0 {
+		h.respond.Error(w, r, fmt.Errorf("%w: send file IDs in the query", errs.InvalidInput))
+		return
+	}
+	if err := h.usecase.DeleteFiles(r.Context(), in); err != nil {
+		h.respond.Error(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
 
-	res := response{
-		DeletedIDs: make([]int64, len(out.DeletedIDs)),
-		Errors:     make([]failureResponse, 0, len(out.Failures)),
+func parseIDs(raw string) (Input, error) {
+	query, err := url.ParseQuery(raw)
+	values := query["ids"]
+	if err != nil || len(query) != 1 || len(values) != 1 {
+		return Input{}, fmt.Errorf("%w: expected an ids query parameter", errs.InvalidInput)
 	}
-	for i, id := range out.DeletedIDs {
-		res.DeletedIDs[i] = int64(id)
+	parts := strings.SplitN(values[0], ",", MaxIDs+1)
+	if len(parts) > MaxIDs {
+		return Input{}, fmt.Errorf("%w: too many file IDs", errs.InvalidInput)
 	}
-	for _, failure := range out.Failures {
-		code := "delete_failed"
-		switch {
-		case errors.Is(failure.Cause, errs.NotFound):
-			code = "not_found"
-		case errors.Is(failure.Cause, domain.ErrContentMissing):
-			code = "content_missing"
-		default:
-			h.log.Error("delete file", failure.Cause, map[string]any{"id": failure.ID})
+	ids := make([]domain.FileID, len(parts))
+	for i, part := range parts {
+		id, err := httpin.Int64(part)
+		if err != nil {
+			return Input{}, err
 		}
-		res.Errors = append(res.Errors, failureResponse{ID: int64(failure.ID), Code: code})
+		ids[i] = domain.FileID(id)
 	}
-	h.respond.JSON(w, r, http.StatusOK, res)
+	return Input{IDs: ids}, nil
 }

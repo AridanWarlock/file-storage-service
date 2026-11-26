@@ -1,48 +1,33 @@
 package httpin
 
 import (
-	"errors"
+	"bytes"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-
-	"file-storage-service/pkg/errs"
 )
 
-func TestDecodeJSON(t *testing.T) {
+func TestMultipartLimitIncludesEpilogue(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		name        string
-		body        string
-		limit       int64
-		wantInvalid bool
-		wantLimit   bool
-	}{
-		{name: "valid document at limit", body: `{"id":7}`, limit: 8},
-		{name: "empty body", body: "", limit: 8, wantInvalid: true},
-		{name: "malformed", body: `{"id"`, limit: 8, wantInvalid: true},
-		{name: "unknown field", body: `{"x":7}`, limit: 8, wantInvalid: true},
-		{name: "extra document", body: `{"id":7} {}`, limit: 20, wantInvalid: true},
-		{name: "oversized tail", body: `{"id":7}  `, limit: 8, wantInvalid: true, wantLimit: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(tc.body))
-			var dst struct {
-				ID int64 `json:"id"`
-			}
-			err := DecodeJSON(httptest.NewRecorder(), req, tc.limit, &dst)
-			if !tc.wantInvalid {
-				require.NoError(t, err)
-				require.EqualValues(t, 7, dst.ID)
-				return
-			}
-			require.ErrorIs(t, err, errs.InvalidInput)
-			var maxBytes *http.MaxBytesError
-			require.Equal(t, tc.wantLimit, errors.As(err, &maxBytes), "body limit cause")
-		})
-	}
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	part, err := writer.CreateFormFile("files", "one.txt")
+	require.NoError(t, err)
+	_, err = io.WriteString(part, "one")
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	limit := int64(body.Len() + 128)
+	body.WriteString(strings.Repeat("x", 8192))
+	req := httptest.NewRequest(http.MethodPost, "/", &body)
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	_, err = ReadMultipart(httptest.NewRecorder(), req, limit)
+	var maxBytes *http.MaxBytesError
+	require.ErrorAs(t, err, &maxBytes)
+	require.Equal(t, limit, maxBytes.Limit)
 }

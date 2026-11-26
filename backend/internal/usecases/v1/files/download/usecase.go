@@ -2,39 +2,42 @@ package download
 
 import (
 	"context"
+	"fmt"
 	"io"
 
-	"file-storage-service/internal/domain"
+	"github.com/google/uuid"
+
+	"filestorage/internal/domain"
 )
 
 type Postgres interface {
-	FindFile(context.Context, domain.FileID) (domain.File, error)
+	GetFileByID(ctx context.Context, id domain.FileID) (domain.File, error)
 }
 
-type FileStorage interface {
-	Open(string) (io.ReadSeekCloser, error)
+type Volume interface {
+	Open(id uuid.UUID) (io.ReadSeekCloser, error)
 }
 
 type usecase struct {
 	postgres Postgres
-	storage  FileStorage
+	volume   Volume
 }
 
-func New(postgres Postgres, storage FileStorage) Usecase {
-	return &usecase{postgres: postgres, storage: storage}
+func New(postgres Postgres, volume Volume) Usecase {
+	return &usecase{postgres: postgres, volume: volume}
 }
 
 func (u *usecase) DownloadFile(ctx context.Context, in Input) (Output, error) {
 	if err := in.Validate(); err != nil {
 		return Output{}, err
 	}
-	file, err := u.postgres.FindFile(ctx, in.ID)
+	file, err := u.postgres.GetFileByID(ctx, in.ID)
 	if err != nil {
-		return Output{}, err
+		return Output{}, fmt.Errorf("get downloadable file: %w", err)
 	}
-	content, err := u.storage.Open(file.Attributes().StoredName().String())
+	content, err := u.volume.Open(file.Attributes().StoredName())
 	if err != nil {
-		return Output{}, err
+		return Output{}, fmt.Errorf("open downloadable file: %w", err)
 	}
 	return Output{File: file, Content: content}, nil
 }

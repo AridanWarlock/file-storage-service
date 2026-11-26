@@ -5,92 +5,93 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/sync/errgroup"
 
-	"file-storage-service/internal/domain"
-	"file-storage-service/pkg/errs"
-	"file-storage-service/pkg/fileservice"
+	"filestorage/internal/domain"
+	"filestorage/pkg/errs"
+	"filestorage/pkg/filestorage"
 )
 
 type Postgres interface {
-	AddFiles(context.Context, []domain.Attributes) ([]domain.File, error)
+	ReserveUploads(ctx context.Context, ids []uuid.UUID) error
+	ActivateUploads(ctx context.Context, files []domain.Attributes) ([]domain.File, error)
+	ExpireUploads(ctx context.Context, ids []uuid.UUID) error
 }
 
-type FileStorage interface {
-	Write(context.Context, string, io.Reader, int64) (fileservice.Content, error)
-	Remove(string) error
+type Volume interface {
+	Stage(ctx context.Context, id uuid.UUID, input io.Reader, limit int64) (filestorage.Content, error)
 }
 
 type usecase struct {
 	postgres Postgres
-	storage  FileStorage
+	volume   Volume
 }
 
-func New(postgres Postgres, storage FileStorage) Usecase {
-	return &usecase{postgres: postgres, storage: storage}
+func New(postgres Postgres, volume Volume) Usecase {
+	return &usecase{postgres: postgres, volume: volume}
 }
 
 func (u *usecase) UploadFiles(ctx context.Context, in Input) (_ Output, err error) {
 	if err := in.Validate(); err != nil {
 		return Output{}, err
 	}
-
-	var written []string
-	defer func() {
-		// A failed commit response can still mean PostgreSQL committed the rows.
-		if err == nil || errors.Is(err, errs.CommitUnknown) {
-			return
+	names := make([]string, len(in.Files))
+	ids := make([]uuid.UUID, len(in.Files))
+	for i, file := range in.Files {
+		if file.Content == nil {
+			return Output{}, fmt.Errorf("%w: missing file content", errs.InvalidInput)
 		}
-		for _, name := range written {
-			if cleanupErr := u.storage.Remove(name); cleanupErr != nil && !errors.Is(cleanupErr, errs.NotFound) {
-				err = errors.Join(err, fmt.Errorf("%w: remove uncommitted upload: %w", errs.CleanupFailed, cleanupErr))
-			}
-		}
-	}()
-
-	var files []domain.Attributes
-	for input, readErr := range in.Files {
-		if readErr != nil {
-			return Output{}, readErr
-		}
-		if len(files) == MaxFiles {
-			return Output{}, fmt.Errorf("%w: too many files", errs.TooLarge)
-		}
-		if input.Content == nil {
-			return Output{}, fmt.Errorf("%w: uploaded file has no content stream", errs.InvalidInput)
-		}
-		if err := domain.ValidateOriginalName(input.Name); err != nil {
+		names[i] = strings.TrimSpace(file.Name)
+		if err := domain.ValidateOriginalName(names[i]); err != nil {
 			return Output{}, err
 		}
+		ids[i] = uuid.New()
+	}
 
-		storageID := uuid.New()
-		name := storageID.String()
-		content, err := u.storage.Write(ctx, name, input.Content, MaxFileBytes)
-		if err != nil {
-			return Output{}, fmt.Errorf("store uploaded file: %w", err)
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	if err := u.postgres.ReserveUploads(ctx, ids); err != nil {
+		return Output{}, fmt.Errorf("reserve upload batch: %w", err)
+	}
+	defer func() {
+		if err == nil {
+			return
 		}
-		written = append(written, name)
-		attributes, err := domain.NewAttributes(domain.AttributesInput{
-			OriginalName: input.Name,
-			StoredName:   storageID,
-			Size:         content.Size,
-			MIMEType:     content.MIMEType,
-			UploadedAt:   time.Now(),
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		// An ambiguous activation can only expire reservations still in staging.
+		err = errors.Join(err, u.postgres.ExpireUploads(cleanupCtx, ids))
+	}()
+
+	files := make([]domain.Attributes, len(in.Files))
+	group, stageCtx := errgroup.WithContext(ctx)
+	group.SetLimit(4)
+	for i, input := range in.Files {
+		group.Go(func() error {
+			content, err := u.volume.Stage(stageCtx, ids[i], input.Content, MaxFileBytes)
+			if err != nil {
+				return fmt.Errorf("stage file %d: %w", i+1, err)
+			}
+			files[i], err = domain.NewAttributes(domain.AttributesInput{
+				OriginalName: names[i],
+				StoredName:   ids[i],
+				Size:         content.Size,
+				MIMEType:     content.MIMEType,
+				UploadedAt:   time.Now(),
+			})
+			return err
 		})
-		if err != nil {
-			return Output{}, fmt.Errorf("create metadata for stored content: %w", err)
-		}
-		files = append(files, attributes)
 	}
-
-	if len(files) == 0 {
-		return Output{}, fmt.Errorf("%w: at least one file is required", errs.InvalidInput)
-	}
-	result, err := u.postgres.AddFiles(ctx, files)
-	if err != nil {
+	if err := group.Wait(); err != nil {
 		return Output{}, err
 	}
-	return Output{Files: result}, nil
+	accepted, err := u.postgres.ActivateUploads(ctx, files)
+	if err != nil {
+		return Output{}, fmt.Errorf("accept upload batch: %w", err)
+	}
+	return Output{Files: accepted}, nil
 }

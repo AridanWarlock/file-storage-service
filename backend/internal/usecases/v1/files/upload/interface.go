@@ -3,15 +3,14 @@ package upload
 import (
 	"context"
 	"io"
-	"iter"
 
-	"file-storage-service/internal/domain"
-	"file-storage-service/pkg/validate"
+	"filestorage/internal/domain"
+	"filestorage/pkg/validate"
 )
 
 const (
 	MaxFiles     = 10
-	MaxFileBytes = 20 << 20
+	MaxFileBytes = 20 << 20 // 20 MiB per file.
 )
 
 type File struct {
@@ -20,11 +19,11 @@ type File struct {
 }
 
 type Input struct {
-	Files iter.Seq2[File, error]
+	Files []File
 }
 
 func (in Input) Validate() error {
-	return validate.V(in.Files != nil, "files are required")
+	return validate.Check(validate.V.Var(in.Files, "min=1,max=10"))
 }
 
 type Output struct {
@@ -32,5 +31,5 @@ type Output struct {
 }
 
 type Usecase interface {
-	UploadFiles(context.Context, Input) (Output, error)
+	UploadFiles(ctx context.Context, in Input) (Output, error)
 }

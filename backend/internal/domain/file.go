@@ -2,21 +2,25 @@ package domain
 
 import (
 	"errors"
+	"fmt"
 	"mime"
+	"regexp"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
-	"file-storage-service/pkg/validate"
+	"filestorage/pkg/errs"
+	"filestorage/pkg/validate"
 )
+
+var fileNamePattern = regexp.MustCompile(`^[^/\\\p{Cc}]+$`)
 
 type FileID int64
 
 func (id FileID) Validate() error {
-	return validate.V(id > 0, "file ID must be positive")
+	return validate.Check(validate.V.Var(id, "gt=0"))
 }
 
 type AttributesInput struct {
@@ -28,66 +32,83 @@ type AttributesInput struct {
 }
 
 type Attributes struct {
-	data AttributesInput
+	originalName string
+	storedName   uuid.UUID
+	size         int64
+	mimeType     string
+	uploadedAt   time.Time
 }
-
-func NewAttributes(input AttributesInput) (Attributes, error) {
-	input.UploadedAt = input.UploadedAt.UTC()
-	attributes := Attributes{data: input}
-	if err := attributes.Validate(); err != nil {
-		return Attributes{}, err
-	}
-	return attributes, nil
-}
-
-func ValidateOriginalName(name string) error {
-	return validate.V(
-		utf8.ValidString(name) &&
-			len(name) <= 255 &&
-			strings.TrimSpace(name) != "" &&
-			name != "." && name != ".." &&
-			!strings.ContainsAny(name, `/\`) &&
-			strings.IndexFunc(name, unicode.IsControl) < 0,
-		"invalid original file name",
-	)
-}
-
-func (a Attributes) Validate() error {
-	mediaType, _, err := mime.ParseMediaType(a.data.MIMEType)
-	return errors.Join(
-		ValidateOriginalName(a.data.OriginalName),
-		validate.V(a.data.StoredName != uuid.Nil, "stored file UUID is required"),
-		validate.V(a.data.Size >= 0, "file size cannot be negative"),
-		validate.V(err == nil && strings.Contains(mediaType, "/"), "invalid MIME type"),
-		validate.V(!a.data.UploadedAt.IsZero(), "upload date is required"),
-	)
-}
-
-func (a Attributes) OriginalName() string  { return a.data.OriginalName }
-func (a Attributes) StoredName() uuid.UUID { return a.data.StoredName }
-func (a Attributes) Size() int64           { return a.data.Size }
-func (a Attributes) MIMEType() string      { return a.data.MIMEType }
-func (a Attributes) UploadedAt() time.Time { return a.data.UploadedAt }
 
 type File struct {
 	id         FileID
 	attributes Attributes
 }
 
-func NewFile(id FileID, attributes AttributesInput) (File, error) {
-	file := File{id: id, attributes: Attributes{data: attributes}}
-	file.attributes.data.UploadedAt = attributes.UploadedAt.UTC()
-	if err := file.Validate(); err != nil {
-		return File{}, err
-	}
-	return file, nil
+func NewAttributes(input AttributesInput) (Attributes, error) {
+	input.OriginalName = strings.TrimSpace(input.OriginalName)
+	return restoreAttributes(input)
 }
 
-func RestoreFile(id FileID, attributes AttributesInput) (File, error) {
-	return NewFile(id, attributes)
+func ValidateOriginalName(name string) error {
+	if !utf8.ValidString(name) || len(name) > 255 ||
+		strings.TrimSpace(name) != name || !fileNamePattern.MatchString(name) {
+		return fmt.Errorf("%w: invalid original file name", errs.InvalidInput)
+	}
+	return validate.Check(validate.V.Var(name, "required,ne=.,ne=.."))
+}
+
+func (a Attributes) Validate() error {
+	mediaType, _, err := mime.ParseMediaType(a.mimeType)
+	if err != nil || !strings.Contains(mediaType, "/") {
+		return fmt.Errorf("%w: invalid MIME type", errs.InvalidInput)
+	}
+	if a.storedName == uuid.Nil {
+		return fmt.Errorf("%w: stored file UUID is required", errs.InvalidInput)
+	}
+	return errors.Join(
+		ValidateOriginalName(a.originalName),
+		validate.Check(validate.V.Var(a.size, "gte=0")),
+		validate.Check(validate.V.Var(a.uploadedAt, "required")),
+	)
+}
+
+func (a Attributes) OriginalName() string  { return a.originalName }
+func (a Attributes) StoredName() uuid.UUID { return a.storedName }
+func (a Attributes) Size() int64           { return a.size }
+func (a Attributes) MIMEType() string      { return a.mimeType }
+func (a Attributes) UploadedAt() time.Time { return a.uploadedAt }
+
+func NewFile(id FileID, input AttributesInput) (File, error) {
+	input.OriginalName = strings.TrimSpace(input.OriginalName)
+	return RestoreFile(id, input)
+}
+
+func RestoreFile(id FileID, input AttributesInput) (File, error) {
+	if err := id.Validate(); err != nil {
+		return File{}, err
+	}
+	attributes, err := restoreAttributes(input)
+	if err != nil {
+		return File{}, err
+	}
+	return File{id: id, attributes: attributes}, nil
 }
 
 func (f File) Validate() error { return errors.Join(f.id.Validate(), f.attributes.Validate()) }
 
 func (f File) ID() FileID             { return f.id }
 func (f File) Attributes() Attributes { return f.attributes }
+
+func restoreAttributes(input AttributesInput) (Attributes, error) {
+	a := Attributes{
+		originalName: input.OriginalName,
+		storedName:   input.StoredName,
+		size:         input.Size,
+		mimeType:     input.MIMEType,
+		uploadedAt:   input.UploadedAt.UTC(),
+	}
+	if err := a.Validate(); err != nil {
+		return Attributes{}, err
+	}
+	return a, nil
+}

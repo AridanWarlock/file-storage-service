@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"file-storage-service/internal/domain"
+	"filestorage/internal/domain"
 )
 
 type Input struct {
@@ -21,5 +21,5 @@ type Output struct {
 }
 
 type Usecase interface {
-	DownloadFile(context.Context, Input) (Output, error)
+	DownloadFile(ctx context.Context, in Input) (Output, error)
 }

@@ -2,13 +2,14 @@ package list
 
 import (
 	"context"
+	"fmt"
 
-	"file-storage-service/internal/domain"
-	"file-storage-service/pkg/core"
+	"filestorage/internal/domain"
+	"filestorage/pkg/core"
 )
 
 type Postgres interface {
-	ListFiles(context.Context, *domain.FileID, *core.PageLimit) ([]domain.File, error)
+	ListFiles(ctx context.Context, filter domain.FileQuery, limit core.PageLimit) ([]domain.File, error)
 }
 
 type usecase struct {
@@ -23,6 +24,13 @@ func (u *usecase) ListFiles(ctx context.Context, in Input) (Output, error) {
 	if err := in.Validate(); err != nil {
 		return Output{}, err
 	}
-	files, err := u.postgres.ListFiles(ctx, in.AfterID, in.Limit)
-	return Output{Files: files}, err
+	limit := defaultLimit
+	if in.Limit != nil {
+		limit = *in.Limit
+	}
+	files, err := u.postgres.ListFiles(ctx, in.Filter, limit)
+	if err != nil {
+		return Output{}, fmt.Errorf("list files: %w", err)
+	}
+	return Output{Files: files}, nil
 }

@@ -1,24 +1,30 @@
 package config
 
-import "os"
+import (
+	"fmt"
+
+	"github.com/caarlos0/env/v11"
+
+	"filestorage/internal/adapter/postgres"
+	"filestorage/pkg/filestorage"
+	"filestorage/pkg/httpsrv"
+	"filestorage/pkg/logger"
+)
 
 type Config struct {
-	HTTPAddress string
-	DatabaseURL string
-	UploadsDir  string
+	Postgres postgres.Config
+	Storage  filestorage.Config
+	HTTP     httpsrv.Config
+	Logger   logger.Config
 }
 
-func Load() Config {
-	return Config{
-		HTTPAddress: envOr("HTTP_ADDRESS", ":8080"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
-		UploadsDir:  envOr("UPLOADS_DIR", "uploads"),
+func MustLoad() Config {
+	cfg, err := env.ParseAs[Config]()
+	if err != nil {
+		panic(fmt.Errorf("load configuration from environment: %w", err))
 	}
-}
-
-func envOr(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
+	if cfg.HTTP.ReadTimeout <= 0 || cfg.HTTP.WriteTimeout <= 0 || cfg.HTTP.ShutdownTimeout <= 0 {
+		panic("HTTP timeouts must be positive")
 	}
-	return fallback
+	return cfg
 }

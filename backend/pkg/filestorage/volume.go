@@ -1,0 +1,122 @@
+package filestorage
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+
+	"github.com/google/uuid"
+
+	"filestorage/pkg/errs"
+)
+
+type Config struct {
+	Directory string `env:"UPLOADS_DIR,notEmpty" envDefault:"uploads"`
+}
+
+type Volume struct {
+	root *os.Root
+}
+
+type Content struct {
+	Size     int64
+	MIMEType string
+}
+
+type contextReader struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func NewVolume(cfg Config) (*Volume, error) {
+	if err := os.MkdirAll(cfg.Directory, 0o750); err != nil {
+		return nil, fmt.Errorf("create storage directory: %w", err)
+	}
+	root, err := os.OpenRoot(cfg.Directory)
+	if err != nil {
+		return nil, fmt.Errorf("open storage directory: %w", err)
+	}
+	return &Volume{root: root}, nil
+}
+
+func (v *Volume) Close() error {
+	return v.root.Close()
+}
+
+func (v *Volume) Stage(ctx context.Context, id uuid.UUID, input io.Reader, limit int64) (_ Content, err error) {
+	reader := bufio.NewReader(io.LimitReader(contextReader{ctx: ctx, reader: input}, limit+1))
+	header, err := reader.Peek(512)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return Content{}, fmt.Errorf("read file header: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return Content{}, err
+	}
+	file, err := v.root.OpenFile(stagedName(id), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return Content{}, fmt.Errorf("create staged file: %w", err)
+	}
+	defer func() { err = errors.Join(err, file.Close()) }()
+
+	size, err := io.Copy(file, reader)
+	if err != nil {
+		return Content{}, fmt.Errorf("write staged file: %w", err)
+	}
+	if size > limit {
+		return Content{}, errs.TooLarge
+	}
+	if err := file.Sync(); err != nil {
+		return Content{}, fmt.Errorf("sync staged file: %w", err)
+	}
+	return Content{Size: size, MIMEType: http.DetectContentType(header)}, nil
+}
+
+func (v *Volume) Publish(id uuid.UUID) error {
+	err := v.root.Rename(stagedName(id), id.String())
+	if errors.Is(err, os.ErrNotExist) {
+		// A previous attempt can have moved the file before acknowledging the job.
+		if _, statErr := v.root.Stat(id.String()); statErr == nil {
+			return nil
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("publish staged file: %w", err)
+	}
+	return nil
+}
+
+func (v *Volume) Open(id uuid.UUID) (io.ReadSeekCloser, error) {
+	file, err := v.root.Open(id.String())
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%w: %w", errs.NotFound, err)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open stored file: %w", err)
+	}
+	return file, nil
+}
+
+func (v *Volume) Remove(id uuid.UUID) error {
+	// Removing staging first makes this safe against a concurrent atomic Publish.
+	for _, name := range []string{stagedName(id), id.String()} {
+		if err := v.root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("remove file from volume: %w", err)
+		}
+	}
+	return nil
+}
+
+func stagedName(id uuid.UUID) string {
+	return ".staged-" + id.String()
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
+}

@@ -12,10 +12,10 @@ import (
 func TestLoggerWritesStructuredJSON(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	logger := New(&out)
+	logger := NewWriter(&out)
 
-	logger.Info("started", map[string]any{"address": ":8080"})
-	logger.Error("request failed", errors.New("disk unavailable"), map[string]any{"id": int64(7)})
+	logger.Info().Str("address", ":8080").Msg("started")
+	logger.Error().Err(errors.New("disk unavailable")).Int64("id", 7).Msg("request failed")
 
 	decoder := json.NewDecoder(&out)
 	var info map[string]any
@@ -31,17 +31,4 @@ func TestLoggerWritesStructuredJSON(t *testing.T) {
 	require.Equal(t, "request failed", failure["message"])
 	require.Equal(t, "disk unavailable", failure["error"])
 	require.Equal(t, float64(7), failure["id"])
-}
-
-func TestStdlibErrorLoggerForwardsAtErrorLevel(t *testing.T) {
-	t.Parallel()
-	var out bytes.Buffer
-	logger := New(&out)
-
-	logger.StdlibErrorLogger().Print("server diagnostic")
-
-	var entry map[string]any
-	require.NoError(t, json.Unmarshal(out.Bytes(), &entry))
-	require.Equal(t, "error", entry["level"])
-	require.Equal(t, "server diagnostic", entry["message"])
 }

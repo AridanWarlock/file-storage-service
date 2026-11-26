@@ -2,20 +2,45 @@ package list
 
 import (
 	"context"
+	"fmt"
+	"mime"
+	"strings"
 
-	"file-storage-service/internal/domain"
-	"file-storage-service/pkg/core"
+	"filestorage/internal/domain"
+	"filestorage/pkg/core"
+	"filestorage/pkg/errs"
+	"filestorage/pkg/validate"
 )
 
+const defaultLimit core.PageLimit = 50
+
 type Input struct {
-	AfterID *domain.FileID
-	Limit   *core.PageLimit
+	Filter domain.FileQuery
+	Limit  *core.PageLimit
 }
 
 func (in Input) Validate() error {
-	if in.AfterID != nil {
-		if err := in.AfterID.Validate(); err != nil {
+	f := in.Filter
+	if f.Sort != "" {
+		if err := validate.Check(validate.V.Var(f.Sort, "oneof=uploadDate fileName fileSize")); err != nil {
 			return err
+		}
+	}
+	if f.AfterID != nil {
+		if err := f.AfterID.Validate(); err != nil {
+			return err
+		}
+	}
+	if f.From != nil && f.To != nil && !f.From.Before(*f.To) {
+		return fmt.Errorf("%w: from must precede to", errs.InvalidInput)
+	}
+	if len(f.NameContains) > 255 {
+		return fmt.Errorf("%w: name filter exceeds 255 bytes", errs.InvalidInput)
+	}
+	if f.MIMEType != "" {
+		mediaType, _, err := mime.ParseMediaType(f.MIMEType)
+		if err != nil || mediaType != f.MIMEType || !strings.Contains(mediaType, "/") {
+			return fmt.Errorf("%w: invalid MIME filter", errs.InvalidInput)
 		}
 	}
 	if in.Limit != nil {
@@ -29,5 +54,5 @@ type Output struct {
 }
 
 type Usecase interface {
-	ListFiles(context.Context, Input) (Output, error)
+	ListFiles(ctx context.Context, in Input) (Output, error)
 }

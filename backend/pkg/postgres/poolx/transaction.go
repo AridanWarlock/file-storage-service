@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"file-storage-service/pkg/errs"
+	"filestorage/pkg/errs"
 )
 
 type transactionKey struct{ client *Client }
@@ -44,7 +44,8 @@ func (c *Client) InTransaction(ctx context.Context, fn func(context.Context) err
 		}
 	}()
 
-	if err := fn(context.WithValue(ctx, key, tx)); err != nil {
+	ctx = context.WithValue(ctx, key, tx)
+	if err := fn(ctx); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {

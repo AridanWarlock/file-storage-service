@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"file-storage-service/internal/domain"
+	"filestorage/internal/domain"
 )
 
 type fileRow struct {
@@ -38,7 +38,7 @@ func (r fileRow) Values() []any {
 	}
 }
 
-func (r fileRow) file() domain.File {
+func (r fileRow) toDomain() domain.File {
 	file, err := domain.RestoreFile(domain.FileID(r.ID), domain.AttributesInput{
 		OriginalName: r.OriginalName,
 		StoredName:   r.StoredName,
@@ -50,4 +50,12 @@ func (r fileRow) file() domain.File {
 		panic(fmt.Errorf("invalid persisted file metadata for ID %d: %w", r.ID, err))
 	}
 	return file
+}
+
+func toFiles(rows []fileRow) []domain.File {
+	files := make([]domain.File, len(rows))
+	for i, row := range rows {
+		files[i] = row.toDomain()
+	}
+	return files
 }

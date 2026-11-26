@@ -2,7 +2,7 @@
 
 BIN := $(CURDIR)/.bin
 LOGS := $(CURDIR)/.logs
-MODULE := file-storage-service
+MODULE := filestorage
 GCI_VERSION := v0.14.0
 GOLANGCI_LINT_VERSION := v2.15.0
 MOCKERY_VERSION := v3.9.2

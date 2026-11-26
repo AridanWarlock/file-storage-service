@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
-	"file-storage-service/pkg/errs"
+	"filestorage/pkg/errs"
 )
 
 func TestTransactionDoesNotLeakAcrossClients(t *testing.T) {
@@ -95,7 +95,7 @@ func integrationClient(t *testing.T) *Client {
 	if dsn == "" {
 		t.Skip("TEST_DATABASE_URL must point to PostgreSQL")
 	}
-	client, err := New(t.Context(), Config{DSN: dsn, Timeout: 5 * time.Second})
+	client, err := New(t.Context(), Config{ConnectionString: dsn, Timeout: 5 * time.Second})
 	require.NoError(t, err)
 	t.Cleanup(client.Close)
 	return client

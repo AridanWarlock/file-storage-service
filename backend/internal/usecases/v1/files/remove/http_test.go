@@ -10,55 +10,44 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"file-storage-service/internal/domain"
-	"file-storage-service/pkg/errs"
-	"file-storage-service/pkg/httpout"
-	"file-storage-service/pkg/httpsrv"
-	"file-storage-service/pkg/logger"
+	"filestorage/internal/domain"
+	"filestorage/pkg/httpout"
+	"filestorage/pkg/httpsrv"
+	"filestorage/pkg/logger"
 )
 
-func TestDeleteRouteMapsRequestAndPartialResult(t *testing.T) {
+func TestDeleteRouteReturnsNoContent(t *testing.T) {
 	t.Parallel()
 	usecase := NewMockUsecase(t)
-	usecase.EXPECT().DeleteFiles(mock.Anything, Input{IDs: []domain.FileID{2, 9}}).
-		Return(Output{
-			DeletedIDs: []domain.FileID{2},
-			Failures:   []Failure{{ID: 9, Cause: errs.NotFound}},
-		}, nil).Once()
-	log := logger.New(io.Discard)
-	req := httptest.NewRequest(http.MethodDelete, "/api/files", strings.NewReader("[2,9]"))
-	req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	usecase.EXPECT().DeleteFiles(mock.Anything, Input{IDs: []domain.FileID{2, 9}}).Return(nil).Once()
+	log := logger.NewWriter(io.Discard)
+	req := httptest.NewRequest(http.MethodDelete, "/api/v1/files?ids=2,9", nil)
 	recorder := httptest.NewRecorder()
 
-	httpsrv.NewMux(Route(usecase, httpout.NewResponder(log), log)).ServeHTTP(recorder, req)
+	httpsrv.NewMux(Route(usecase, httpout.NewResponder(log))).ServeHTTP(recorder, req)
 
-	require.Equal(t, http.StatusOK, recorder.Code)
-	require.JSONEq(t, `{"deletedIds":[2],"errors":[{"id":9,"code":"not_found"}]}`, recorder.Body.String())
+	require.Equal(t, http.StatusNoContent, recorder.Code)
+	require.Empty(t, recorder.Body.String())
 }
 
-func TestDeleteRouteRejectsInvalidBodiesBeforeUsecase(t *testing.T) {
+func TestDeleteRouteRejectsMalformedRequests(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name   string
-		body   string
-		status int
+		name, query, body string
 	}{
-		{name: "null", body: "null", status: http.StatusBadRequest},
-		{name: "invalid type", body: "[true]", status: http.StatusBadRequest},
-		{name: "two arrays", body: "[1] [2]", status: http.StatusBadRequest},
-		{name: "oversized tail", body: "[1]" + strings.Repeat(" ", maxDeleteBodyBytes), status: http.StatusRequestEntityTooLarge},
+		{name: "no IDs"},
+		{name: "invalid ID", query: "?ids=invalid"},
+		{name: "repeated field", query: "?ids=1&ids=2"},
+		{name: "body", query: "?ids=1", body: "[1]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			log := logger.New(io.Discard)
-			route := Route(NewMockUsecase(t), httpout.NewResponder(log), log)
-			req := httptest.NewRequest(http.MethodDelete, "/api/files", strings.NewReader(tc.body))
-			req.Header.Set("Content-Type", "application/json")
+			log := logger.NewWriter(io.Discard)
+			route := Route(NewMockUsecase(t), httpout.NewResponder(log))
+			req := httptest.NewRequest(http.MethodDelete, "/api/v1/files"+tc.query, strings.NewReader(tc.body))
 			recorder := httptest.NewRecorder()
-
 			route.Handler.ServeHTTP(recorder, req)
-
-			require.Equal(t, tc.status, recorder.Code)
+			require.Equal(t, http.StatusBadRequest, recorder.Code)
 		})
 	}
 }
