@@ -1,79 +1,88 @@
 package remove
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
-	"mime"
 	"net/http"
 
 	"file-storage-service/internal/domain"
 	"file-storage-service/pkg/errs"
-	"file-storage-service/pkg/httpapi"
+	"file-storage-service/pkg/httpin"
+	"file-storage-service/pkg/httpout"
+	"file-storage-service/pkg/httpsrv"
 )
 
 const maxDeleteBodyBytes = 16 << 10
 
-type failureDTO struct {
-	ID   domain.FileID `json:"id"`
-	Code string        `json:"code"`
+type failureResponse struct {
+	ID   int64  `json:"id"`
+	Code string `json:"code"`
 }
 
-type resultDTO struct {
-	DeletedIDs []domain.FileID `json:"deletedIds"`
-	Errors     []failureDTO    `json:"errors"`
+type response struct {
+	DeletedIDs []int64           `json:"deletedIds"`
+	Errors     []failureResponse `json:"errors"`
 }
 
-func Handler(usecase Usecase, respond *httpapi.Responder, logger *slog.Logger) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if err != nil || mediaType != "application/json" {
-			respond.Problem(w, r, http.StatusUnsupportedMediaType, "expected application/json")
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxDeleteBodyBytes)
-		in, err := decodeInput(r.Body)
-		if err != nil {
-			respond.Error(w, r, err)
-			return
-		}
-		out, err := usecase.DeleteFiles(r.Context(), in)
-		if err != nil {
-			respond.Error(w, r, err)
-			return
-		}
+type handler struct {
+	usecase Usecase
+	respond *httpout.Responder
+	logger  *slog.Logger
+}
 
-		failures := make([]failureDTO, 0, len(out.Failures))
-		for _, failure := range out.Failures {
-			code := "delete_failed"
-			switch {
-			case errors.Is(failure.Cause, errs.NotFound):
-				code = "not_found"
-			case errors.Is(failure.Cause, domain.ErrContentMissing):
-				code = "content_missing"
-			default:
-				logger.ErrorContext(r.Context(), "delete file", "id", failure.ID, "error", failure.Cause)
-			}
-			failures = append(failures, failureDTO{ID: failure.ID, Code: code})
-		}
-		respond.JSON(w, r, http.StatusOK, resultDTO{DeletedIDs: out.DeletedIDs, Errors: failures})
+func Route(usecase Usecase, respond *httpout.Responder, logger *slog.Logger) httpsrv.Route {
+	h := handler{usecase: usecase, respond: respond, logger: logger}
+	return httpsrv.Route{
+		Method:  http.MethodDelete,
+		Path:    "/api/files",
+		Handler: h.deleteFiles,
 	}
 }
 
-func decodeInput(body io.Reader) (Input, error) {
-	decoder := json.NewDecoder(body)
-	var in Input
-	if err := decoder.Decode(&in.IDs); err != nil {
-		return Input{}, fmt.Errorf("%w: %w", errs.InvalidInput, err)
+func (h handler) deleteFiles(w http.ResponseWriter, r *http.Request) {
+	if !httpin.HasMediaType(r, "application/json") {
+		h.respond.Problem(w, r, http.StatusUnsupportedMediaType, "expected application/json")
+		return
 	}
-	var extra json.RawMessage
-	if err := decoder.Decode(&extra); err != io.EOF {
-		if err != nil {
-			return Input{}, fmt.Errorf("%w: %w", errs.InvalidInput, err)
+
+	var request []int64
+	if err := httpin.DecodeJSON(w, r, maxDeleteBodyBytes, &request); err != nil {
+		h.respond.Error(w, r, err)
+		return
+	}
+	if request == nil {
+		h.respond.Error(w, r, fmt.Errorf("%w: expected an array of file IDs", errs.InvalidInput))
+		return
+	}
+	ids := make([]domain.FileID, len(request))
+	for i, id := range request {
+		ids[i] = domain.FileID(id)
+	}
+	out, err := h.usecase.DeleteFiles(r.Context(), Input{IDs: ids})
+	if err != nil {
+		h.respond.Error(w, r, err)
+		return
+	}
+
+	res := response{
+		DeletedIDs: make([]int64, len(out.DeletedIDs)),
+		Errors:     make([]failureResponse, 0, len(out.Failures)),
+	}
+	for i, id := range out.DeletedIDs {
+		res.DeletedIDs[i] = int64(id)
+	}
+	for _, failure := range out.Failures {
+		code := "delete_failed"
+		switch {
+		case errors.Is(failure.Cause, errs.NotFound):
+			code = "not_found"
+		case errors.Is(failure.Cause, domain.ErrContentMissing):
+			code = "content_missing"
+		default:
+			h.logger.ErrorContext(r.Context(), "delete file", "id", failure.ID, "error", failure.Cause)
 		}
-		return Input{}, fmt.Errorf("%w: unexpected JSON after ID array", errs.InvalidInput)
+		res.Errors = append(res.Errors, failureResponse{ID: int64(failure.ID), Code: code})
 	}
-	return in, nil
+	h.respond.JSON(w, r, http.StatusOK, res)
 }

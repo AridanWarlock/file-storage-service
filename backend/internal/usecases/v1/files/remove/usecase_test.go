@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -15,14 +16,14 @@ import (
 func TestDeleteFilesReportsMissingContentAndContinues(t *testing.T) {
 	t.Parallel()
 	db, disk := NewMockPostgres(t), NewMockFileStorage(t)
-	first := fixtureFile(t, 1, "00000000000000000000000000000001")
-	second := fixtureFile(t, 2, "00000000000000000000000000000002")
+	first := fixtureFile(t, 1)
+	second := fixtureFile(t, 2)
 	ids := []domain.FileID{1, 3, 2, 2}
 
 	db.EXPECT().FindFiles(mock.Anything, ids).Return([]domain.File{first, second}, nil).Once()
-	disk.EXPECT().Remove(string(first.Attributes().StoredName())).Return(errs.NotFound).Once()
+	disk.EXPECT().Remove(first.Attributes().StoredName().String()).Return(errs.NotFound).Once()
 	db.EXPECT().DeleteFileMetadata(mock.Anything, first.ID()).Return(nil).Once()
-	disk.EXPECT().Remove(string(second.Attributes().StoredName())).Return(nil).Once()
+	disk.EXPECT().Remove(second.Attributes().StoredName().String()).Return(nil).Once()
 	db.EXPECT().DeleteFileMetadata(mock.Anything, second.ID()).Return(nil).Once()
 
 	out, err := New(db, disk).DeleteFiles(t.Context(), Input{IDs: ids})
@@ -47,11 +48,11 @@ func TestDeleteFilesFinishesMetadataAfterCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	db, disk := NewMockPostgres(t), NewMockFileStorage(t)
-	file := fixtureFile(t, 1, "00000000000000000000000000000001")
+	file := fixtureFile(t, 1)
 	ids := []domain.FileID{file.ID()}
 
 	db.EXPECT().FindFiles(mock.Anything, ids).Return([]domain.File{file}, nil).Once()
-	disk.EXPECT().Remove(string(file.Attributes().StoredName())).
+	disk.EXPECT().Remove(file.Attributes().StoredName().String()).
 		Run(func(string) { cancel() }).Return(nil).Once()
 	db.EXPECT().DeleteFileMetadata(mock.Anything, file.ID()).
 		Run(func(finalizeCtx context.Context, _ domain.FileID) {
@@ -65,11 +66,11 @@ func TestDeleteFilesFinishesMetadataAfterCancellation(t *testing.T) {
 	require.Equal(t, ids, out.DeletedIDs)
 }
 
-func fixtureFile(t *testing.T, id domain.FileID, name domain.StoredName) domain.File {
+func fixtureFile(t *testing.T, id domain.FileID) domain.File {
 	t.Helper()
 	file, err := domain.NewFile(id, domain.AttributesInput{
 		OriginalName: "example.txt",
-		StoredName:   name,
+		StoredName:   uuid.New(),
 		Size:         10,
 		MIMEType:     "text/plain",
 		UploadedAt:   time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC),

@@ -11,16 +11,16 @@ import (
 	"syscall"
 	"time"
 
-	adapter "file-storage-service/internal/adapter/postgres"
+	"file-storage-service/internal/adapter/postgres"
 	"file-storage-service/internal/config"
 	"file-storage-service/internal/usecases/v1/files/download"
 	"file-storage-service/internal/usecases/v1/files/list"
 	"file-storage-service/internal/usecases/v1/files/remove"
 	"file-storage-service/internal/usecases/v1/files/upload"
 	"file-storage-service/pkg/fileservice"
-	"file-storage-service/pkg/httpapi"
+	"file-storage-service/pkg/httpout"
+	"file-storage-service/pkg/httpsrv"
 	"file-storage-service/pkg/lifecycle"
-	"file-storage-service/pkg/postgres"
 )
 
 func main() {
@@ -36,11 +36,14 @@ func run(logger *slog.Logger) (err error) {
 	defer stop()
 	cfg := config.Load()
 
-	db, err := postgres.New(ctx, cfg.DatabaseURL, 5*time.Second)
+	repository, err := postgres.New(ctx, postgres.Config{
+		DSN:     cfg.DatabaseURL,
+		Timeout: 5 * time.Second,
+	})
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer repository.Close()
 
 	storage, err := fileservice.New(cfg.UploadsDir)
 	if err != nil {
@@ -48,17 +51,17 @@ func run(logger *slog.Logger) (err error) {
 	}
 	defer func() { err = errors.Join(err, storage.Close()) }()
 
-	repository := adapter.New(db)
-	respond := httpapi.NewResponder(logger)
-	mux := http.NewServeMux()
-	mux.Handle("GET /api/files", list.Handler(list.New(repository), respond))
-	mux.Handle("POST /api/files", upload.Handler(upload.New(repository, storage), respond))
-	mux.Handle("GET /api/files/{id}/download", download.Handler(download.New(repository, storage), respond, logger))
-	mux.Handle("DELETE /api/files", remove.Handler(remove.New(repository, storage), respond, logger))
+	respond := httpout.NewResponder(logger)
+	mux := httpsrv.NewMux(
+		list.Route(list.New(repository), respond),
+		upload.Route(upload.New(repository, storage), respond),
+		download.Route(download.New(repository, storage), respond, logger),
+		remove.Route(remove.New(repository, storage), respond, logger),
+	)
 
 	server := &http.Server{
 		Addr:              cfg.HTTPAddress,
-		Handler:           mux,
+		Handler:           httpsrv.Recover(mux, respond, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       time.Minute,
 		WriteTimeout:      2 * time.Minute,

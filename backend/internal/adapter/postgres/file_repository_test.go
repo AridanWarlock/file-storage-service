@@ -10,13 +10,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
 
 	"file-storage-service/internal/domain"
 	"file-storage-service/pkg/core"
 	"file-storage-service/pkg/errs"
-	"file-storage-service/pkg/postgres"
 )
 
 func TestRepositoryFileLifecycle(t *testing.T) {
@@ -24,8 +25,8 @@ func TestRepositoryFileLifecycle(t *testing.T) {
 	repo := integrationRepository(t)
 	ctx := t.Context()
 
-	first := testAttributes(t, "00000000000000000000000000000001")
-	second := testAttributes(t, "00000000000000000000000000000002")
+	first := testAttributes(t, uuid.MustParse("00000000-0000-4000-8000-000000000002"))
+	second := testAttributes(t, uuid.MustParse("00000000-0000-4000-8000-000000000001"))
 
 	initial, err := repo.ListFiles(ctx, nil, nil)
 	require.NoError(t, err)
@@ -53,6 +54,10 @@ func TestRepositoryFileLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, created[1:], found)
 
+	found, err = repo.FindFiles(ctx, []domain.FileID{created[0].ID(), created[1].ID()})
+	require.NoError(t, err)
+	require.ElementsMatch(t, created, found)
+
 	removed := created[0].ID()
 	require.NoError(t, repo.DeleteFileMetadata(ctx, removed))
 	require.NoError(t, repo.DeleteFileMetadata(ctx, removed), "deletion is safe to repeat")
@@ -63,17 +68,50 @@ func TestRepositoryFileLifecycle(t *testing.T) {
 func TestFileRowPanicsOnInvalidPersistedFile(t *testing.T) {
 	t.Parallel()
 	row := fileRow{
-		id:           1,
-		originalName: "document.pdf",
-		storedName:   "00000000000000000000000000000001",
-		size:         1,
-		mimeType:     "invalid",
-		uploadedAt:   time.Now(),
+		ID:           1,
+		OriginalName: "document.pdf",
+		StoredName:   uuid.New(),
+		Size:         1,
+		MIMEType:     "invalid",
+		UploadedAt:   time.Now(),
 	}
 	require.Panics(t, func() { row.file() })
 }
 
-func testAttributes(t *testing.T, name domain.StoredName) domain.Attributes {
+func TestRepositoryConcurrentInsertUsesUniqueConstraint(t *testing.T) {
+	t.Parallel()
+	repo := integrationRepository(t)
+	attributes := testAttributes(t, uuid.New())
+	ctx := t.Context()
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			<-start
+			_, err := repo.AddFiles(ctx, []domain.Attributes{attributes})
+			results <- err
+		}()
+	}
+	close(start)
+
+	outcomes := [2]error{<-results, <-results}
+	success := 0
+	for _, err := range outcomes {
+		if err == nil {
+			success++
+			continue
+		}
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		require.Equal(t, "23505", pgErr.Code)
+	}
+	require.Equal(t, 1, success)
+	files, err := repo.ListFiles(ctx, nil, nil)
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+}
+
+func testAttributes(t *testing.T, name uuid.UUID) domain.Attributes {
 	t.Helper()
 	attributes, err := domain.NewAttributes(domain.AttributesInput{
 		OriginalName: "document.pdf",
@@ -127,8 +165,8 @@ func integrationRepository(t *testing.T) *Repository {
 	query := repoURL.Query()
 	query.Set("search_path", schema)
 	repoURL.RawQuery = query.Encode()
-	db, err := postgres.New(ctx, repoURL.String(), 5*time.Second)
+	repo, err := New(ctx, Config{DSN: repoURL.String(), Timeout: 5 * time.Second})
 	require.NoError(t, err)
-	t.Cleanup(db.Close)
-	return New(db)
+	t.Cleanup(repo.Close)
+	return repo
 }

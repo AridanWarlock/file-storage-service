@@ -1,13 +1,14 @@
 package domain
 
 import (
-	"encoding/hex"
 	"errors"
 	"mime"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"file-storage-service/pkg/validate"
 )
@@ -18,20 +19,9 @@ func (id FileID) Validate() error {
 	return validate.V(id > 0, "file ID must be positive")
 }
 
-type StoredName string
-
-func (name StoredName) Validate() error {
-	value := string(name)
-	_, err := hex.DecodeString(value)
-	return validate.V(
-		len(value) == 32 && err == nil && strings.ToLower(value) == value,
-		"stored name must contain 32 lowercase hexadecimal characters",
-	)
-}
-
 type AttributesInput struct {
 	OriginalName string
-	StoredName   StoredName
+	StoredName   uuid.UUID
 	Size         int64
 	MIMEType     string
 	UploadedAt   time.Time
@@ -66,18 +56,18 @@ func (a Attributes) Validate() error {
 	mediaType, _, err := mime.ParseMediaType(a.data.MIMEType)
 	return errors.Join(
 		ValidateOriginalName(a.data.OriginalName),
-		a.data.StoredName.Validate(),
+		validate.V(a.data.StoredName != uuid.Nil, "stored file UUID is required"),
 		validate.V(a.data.Size >= 0, "file size cannot be negative"),
 		validate.V(err == nil && strings.Contains(mediaType, "/"), "invalid MIME type"),
 		validate.V(!a.data.UploadedAt.IsZero(), "upload date is required"),
 	)
 }
 
-func (a Attributes) OriginalName() string   { return a.data.OriginalName }
-func (a Attributes) StoredName() StoredName { return a.data.StoredName }
-func (a Attributes) Size() int64            { return a.data.Size }
-func (a Attributes) MIMEType() string       { return a.data.MIMEType }
-func (a Attributes) UploadedAt() time.Time  { return a.data.UploadedAt }
+func (a Attributes) OriginalName() string  { return a.data.OriginalName }
+func (a Attributes) StoredName() uuid.UUID { return a.data.StoredName }
+func (a Attributes) Size() int64           { return a.data.Size }
+func (a Attributes) MIMEType() string      { return a.data.MIMEType }
+func (a Attributes) UploadedAt() time.Time { return a.data.UploadedAt }
 
 type File struct {
 	id         FileID

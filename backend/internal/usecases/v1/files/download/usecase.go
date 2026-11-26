@@ -32,7 +32,7 @@ func (u *usecase) DownloadFile(ctx context.Context, in Input) (Output, error) {
 	if err != nil {
 		return Output{}, err
 	}
-	content, err := u.storage.Open(string(file.Attributes().StoredName()))
+	content, err := u.storage.Open(file.Attributes().StoredName().String())
 	if err != nil {
 		return Output{}, err
 	}

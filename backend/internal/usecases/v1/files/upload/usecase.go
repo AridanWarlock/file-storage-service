@@ -2,12 +2,12 @@ package upload
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"time"
+
+	"github.com/google/uuid"
 
 	"file-storage-service/internal/domain"
 	"file-storage-service/pkg/errs"
@@ -37,15 +37,15 @@ func (u *usecase) UploadFiles(ctx context.Context, in Input) (_ Output, err erro
 		return Output{}, err
 	}
 
-	var written []domain.StoredName
+	var written []string
 	defer func() {
 		// A failed commit response can still mean PostgreSQL committed the rows.
 		if err == nil || errors.Is(err, errs.CommitUnknown) {
 			return
 		}
 		for _, name := range written {
-			if cleanupErr := u.storage.Remove(string(name)); cleanupErr != nil && !errors.Is(cleanupErr, errs.NotFound) {
-				err = errors.Join(err, fmt.Errorf("clean up uncommitted upload: %w", cleanupErr))
+			if cleanupErr := u.storage.Remove(name); cleanupErr != nil && !errors.Is(cleanupErr, errs.NotFound) {
+				err = errors.Join(err, fmt.Errorf("%w: remove uncommitted upload: %w", errs.CleanupFailed, cleanupErr))
 			}
 		}
 	}()
@@ -65,15 +65,16 @@ func (u *usecase) UploadFiles(ctx context.Context, in Input) (_ Output, err erro
 			return Output{}, err
 		}
 
-		name := newStoredName()
-		content, err := u.storage.Write(ctx, string(name), input.Content, MaxFileBytes)
+		storageID := uuid.New()
+		name := storageID.String()
+		content, err := u.storage.Write(ctx, name, input.Content, MaxFileBytes)
 		if err != nil {
 			return Output{}, fmt.Errorf("store uploaded file: %w", err)
 		}
 		written = append(written, name)
 		attributes, err := domain.NewAttributes(domain.AttributesInput{
 			OriginalName: input.Name,
-			StoredName:   name,
+			StoredName:   storageID,
 			Size:         content.Size,
 			MIMEType:     content.MIMEType,
 			UploadedAt:   time.Now(),
@@ -92,10 +93,4 @@ func (u *usecase) UploadFiles(ctx context.Context, in Input) (_ Output, err erro
 		return Output{}, err
 	}
 	return Output{Files: result}, nil
-}
-
-func newStoredName() domain.StoredName {
-	var random [16]byte
-	rand.Read(random[:])
-	return domain.StoredName(hex.EncodeToString(random[:]))
 }

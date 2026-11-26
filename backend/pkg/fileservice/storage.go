@@ -50,7 +50,10 @@ func (s *Storage) Write(ctx context.Context, name string, input io.Reader, limit
 	}
 	size, err := writeFile(file, reader, limit)
 	if err != nil {
-		return Content{}, errors.Join(err, s.Remove(name))
+		if cleanupErr := s.Remove(name); cleanupErr != nil && !errors.Is(cleanupErr, errs.NotFound) {
+			err = errors.Join(err, fmt.Errorf("%w: remove partial content: %w", errs.CleanupFailed, cleanupErr))
+		}
+		return Content{}, err
 	}
 	return Content{Size: size, MIMEType: mediaType}, nil
 }

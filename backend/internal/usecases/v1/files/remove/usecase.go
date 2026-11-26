@@ -37,9 +37,9 @@ func (u *usecase) DeleteFiles(ctx context.Context, in Input) (Output, error) {
 		return Output{}, err
 	}
 
-	names := make(map[domain.FileID]domain.StoredName, len(files))
+	names := make(map[domain.FileID]string, len(files))
 	for _, file := range files {
-		names[file.ID()] = file.Attributes().StoredName()
+		names[file.ID()] = file.Attributes().StoredName().String()
 	}
 	seen := make(map[domain.FileID]struct{}, len(in.IDs))
 	out := Output{DeletedIDs: make([]domain.FileID, 0)}
@@ -57,7 +57,7 @@ func (u *usecase) DeleteFiles(ctx context.Context, in Input) (Output, error) {
 	return out, nil
 }
 
-func (u *usecase) deleteFile(ctx context.Context, id domain.FileID, names map[domain.FileID]domain.StoredName) error {
+func (u *usecase) deleteFile(ctx context.Context, id domain.FileID, names map[domain.FileID]string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -66,7 +66,7 @@ func (u *usecase) deleteFile(ctx context.Context, id domain.FileID, names map[do
 		return errs.NotFound
 	}
 
-	removeErr := u.storage.Remove(string(name))
+	removeErr := u.storage.Remove(name)
 	if removeErr != nil && !errors.Is(removeErr, errs.NotFound) {
 		return fmt.Errorf("remove file content: %w", removeErr)
 	}

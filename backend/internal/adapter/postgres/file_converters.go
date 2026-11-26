@@ -4,54 +4,50 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
+
 	"file-storage-service/internal/domain"
 )
 
 type fileRow struct {
-	id           int64
-	originalName string
-	storedName   string
-	size         int64
-	mimeType     string
-	uploadedAt   time.Time
+	ID           int64     `db:"id"`
+	OriginalName string    `db:"original_file_name"`
+	StoredName   uuid.UUID `db:"stored_file_name"`
+	Size         int64     `db:"file_size"`
+	MIMEType     string    `db:"mime_type"`
+	UploadedAt   time.Time `db:"upload_date"`
 }
 
 func newFileRow(a domain.Attributes) fileRow {
 	return fileRow{
-		originalName: a.OriginalName(),
-		storedName:   string(a.StoredName()),
-		size:         a.Size(),
-		mimeType:     a.MIMEType(),
-		uploadedAt:   a.UploadedAt(),
+		OriginalName: a.OriginalName(),
+		StoredName:   a.StoredName(),
+		Size:         a.Size(),
+		MIMEType:     a.MIMEType(),
+		UploadedAt:   a.UploadedAt(),
 	}
 }
 
 func (r fileRow) Values() []any {
-	return []any{r.originalName, r.storedName, r.size, r.mimeType, r.uploadedAt}
-}
-
-type scanner interface {
-	Scan(...any) error
-}
-
-func scanFile(row scanner) (domain.File, error) {
-	var r fileRow
-	if err := row.Scan(&r.id, &r.originalName, &r.storedName, &r.size, &r.mimeType, &r.uploadedAt); err != nil {
-		return domain.File{}, err
+	return []any{
+		r.OriginalName,
+		r.StoredName,
+		r.Size,
+		r.MIMEType,
+		r.UploadedAt,
 	}
-	return r.file(), nil
 }
 
 func (r fileRow) file() domain.File {
-	file, err := domain.RestoreFile(domain.FileID(r.id), domain.AttributesInput{
-		OriginalName: r.originalName,
-		StoredName:   domain.StoredName(r.storedName),
-		Size:         r.size,
-		MIMEType:     r.mimeType,
-		UploadedAt:   r.uploadedAt,
+	file, err := domain.RestoreFile(domain.FileID(r.ID), domain.AttributesInput{
+		OriginalName: r.OriginalName,
+		StoredName:   r.StoredName,
+		Size:         r.Size,
+		MIMEType:     r.MIMEType,
+		UploadedAt:   r.UploadedAt,
 	})
 	if err != nil {
-		panic(fmt.Errorf("invalid persisted file metadata for ID %d: %w", r.id, err))
+		panic(fmt.Errorf("invalid persisted file metadata for ID %d: %w", r.ID, err))
 	}
 	return file
 }

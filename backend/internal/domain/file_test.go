@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"file-storage-service/pkg/errs"
 )
 
@@ -14,7 +16,7 @@ func TestRestoreFileValidatesPersistedMetadata(t *testing.T) {
 	at := time.Date(2026, 5, 1, 12, 0, 0, 0, time.FixedZone("UTC+3", 3*3600))
 	valid := AttributesInput{
 		OriginalName: "отчёт.pdf",
-		StoredName:   "00000000000000000000000000000001",
+		StoredName:   uuid.New(),
 		Size:         0,
 		MIMEType:     "application/pdf",
 		UploadedAt:   at,
@@ -35,7 +37,7 @@ func TestRestoreFileValidatesPersistedMetadata(t *testing.T) {
 		{name: "empty name", edit: func(in *AttributesInput) { in.OriginalName = " " }},
 		{name: "path separator", edit: func(in *AttributesInput) { in.OriginalName = "dir/name" }},
 		{name: "negative size", edit: func(in *AttributesInput) { in.Size = -1 }},
-		{name: "invalid storage key", edit: func(in *AttributesInput) { in.StoredName = "file.pdf" }},
+		{name: "missing storage UUID", edit: func(in *AttributesInput) { in.StoredName = uuid.Nil }},
 		{name: "invalid MIME type", edit: func(in *AttributesInput) { in.MIMEType = "unknown" }},
 		{name: "missing upload date", edit: func(in *AttributesInput) { in.UploadedAt = time.Time{} }},
 	} {

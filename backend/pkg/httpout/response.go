@@ -1,4 +1,4 @@
-package httpapi
+package httpout
 
 import (
 	"context"
@@ -34,18 +34,27 @@ func (a *Responder) Problem(w http.ResponseWriter, r *http.Request, status int, 
 }
 
 func (a *Responder) Error(w http.ResponseWriter, r *http.Request, err error) {
+	status, message := classify(err)
+	if status == http.StatusInternalServerError {
+		a.logger.ErrorContext(r.Context(), "handle request", "method", r.Method, "path", r.URL.Path, "error", err)
+	}
+	a.Problem(w, r, status, message)
+}
+
+func classify(err error) (int, string) {
 	var maxBytes *http.MaxBytesError
 	switch {
+	case errors.Is(err, errs.CleanupFailed), errors.Is(err, errs.CommitUnknown):
+		return http.StatusInternalServerError, "internal server error"
 	case errors.Is(err, errs.TooLarge), errors.As(err, &maxBytes):
-		a.Problem(w, r, http.StatusRequestEntityTooLarge, "request exceeds a size limit")
+		return http.StatusRequestEntityTooLarge, "request exceeds a size limit"
 	case errors.Is(err, errs.InvalidInput):
-		a.Problem(w, r, http.StatusBadRequest, "invalid request")
+		return http.StatusBadRequest, "invalid request"
 	case errors.Is(err, errs.NotFound):
-		a.Problem(w, r, http.StatusNotFound, "file not found")
+		return http.StatusNotFound, "file not found"
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		a.Problem(w, r, http.StatusServiceUnavailable, "request interrupted")
+		return http.StatusServiceUnavailable, "request interrupted"
 	default:
-		a.logger.ErrorContext(r.Context(), "handle request", "method", r.Method, "path", r.URL.Path, "error", err)
-		a.Problem(w, r, http.StatusInternalServerError, "internal server error")
+		return http.StatusInternalServerError, "internal server error"
 	}
 }
