@@ -28,8 +28,8 @@ type SQLizer interface {
 }
 
 type executor interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-	Query(context.Context, string, ...any) (pgx.Rows, error)
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
 type Client struct {
@@ -57,10 +57,6 @@ func newClient(ctx context.Context, pool *pgxpool.Pool, timeout time.Duration) (
 		return nil, fmt.Errorf("ping PostgreSQL: %w", err)
 	}
 	return &Client{pool: pool, timeout: timeout}, nil
-}
-
-func (c *Client) Close() {
-	c.pool.Close()
 }
 
 func (c *Client) Getx(ctx context.Context, dst any, query SQLizer) error {
@@ -121,4 +117,8 @@ func translate(err error) error {
 		}
 	}
 	return err
+}
+
+func (c *Client) Close() {
+	c.pool.Close()
 }
