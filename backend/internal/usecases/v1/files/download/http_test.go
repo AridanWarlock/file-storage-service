@@ -16,7 +16,6 @@ import (
 	"filestorage/internal/domain"
 	"filestorage/pkg/errs"
 	"filestorage/pkg/httpout"
-	"filestorage/pkg/httpsrv"
 	"filestorage/pkg/logger"
 )
 
@@ -25,7 +24,8 @@ func TestDownloadHandlerStreamsAttachmentAndClosesReader(t *testing.T) {
 	log := logger.NewWriter(io.Discard)
 	respond := httpout.NewResponder(log)
 	usecase := NewMockUsecase(t)
-	file, err := domain.NewFile(1, domain.AttributesInput{
+	file, err := domain.RestoreFileMeta(1, domain.FileMetaInput{
+		State:        domain.FileLoaded,
 		OriginalName: "отчёт.txt",
 		StoredName:   uuid.New(),
 		Size:         4,
@@ -39,7 +39,8 @@ func TestDownloadHandlerStreamsAttachmentAndClosesReader(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/files/1/download", nil)
 	response := httptest.NewRecorder()
-	httpsrv.NewMux(Route(usecase, respond, log)).ServeHTTP(response, request)
+	request.SetPathValue("id", "1")
+	Route(usecase, respond, log).Handler.ServeHTTP(response, request)
 
 	require.Equal(t, http.StatusOK, response.Code)
 	require.Equal(t, "data", response.Body.String())
@@ -61,7 +62,8 @@ func TestDownloadHandlerReturnsNotFound(t *testing.T) {
 
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/files/1/download", nil)
 	response := httptest.NewRecorder()
-	httpsrv.NewMux(Route(usecase, respond, log)).ServeHTTP(response, request)
+	request.SetPathValue("id", "1")
+	Route(usecase, respond, log).Handler.ServeHTTP(response, request)
 	require.Equal(t, http.StatusNotFound, response.Code)
 }
 

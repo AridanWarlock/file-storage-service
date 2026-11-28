@@ -65,9 +65,9 @@ func TestRemovalCleansPartialStage(t *testing.T) {
 	}
 }
 
-func openTestVolume(t *testing.T) *Volume {
+func openTestVolume(t *testing.T) *Storage {
 	t.Helper()
-	v, err := NewVolume(Config{Directory: t.TempDir()})
+	v, err := New(Config{Directory: t.TempDir()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, v.Close()) })
 	return v

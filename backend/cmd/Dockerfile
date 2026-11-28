@@ -1,26 +1,18 @@
-# syntax=docker/dockerfile:1
-FROM golang:1.27.3-alpine AS go-tools
+FROM golang:1.27.3-alpine AS build
 ENV CGO_ENABLED=0
 
-FROM go-tools AS app-build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go build -trimpath -o /out/file-storage ./cmd
+RUN go build -trimpath -o /out/file-storage ./cmd \
+    && mkdir -p /out/uploads /out/spool
 
-FROM go-tools AS migrate-build
-ARG GOOSE_VERSION=v3.27.0
-RUN go install -tags='no_clickhouse no_mssql no_mysql no_sqlite3 no_vertica no_ydb' \
-    github.com/pressly/goose/v3/cmd/goose@${GOOSE_VERSION}
-
-FROM scratch AS migrate
-COPY --from=migrate-build /go/bin/goose /goose
-COPY migrations /migrations
-ENTRYPOINT ["/goose", "-dir", "/migrations"]
-CMD ["up"]
-
-FROM scratch AS app
-COPY --from=app-build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-COPY --from=app-build /out/file-storage /file-storage
+FROM scratch
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=build /out/file-storage /file-storage
+COPY --from=build --chown=65532:65532 /out/uploads/ /app/uploads/
+COPY --from=build --chown=65532:65532 /out/spool/ /app/spool/
+ENV TMPDIR=/app/spool
+USER 65532:65532
 ENTRYPOINT ["/file-storage"]

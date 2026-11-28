@@ -11,20 +11,20 @@ import (
 )
 
 type Postgres interface {
-	GetFileByID(ctx context.Context, id domain.FileID) (domain.File, error)
+	GetFileByID(ctx context.Context, id int64) (domain.FileMeta, error)
 }
 
-type Volume interface {
+type Storage interface {
 	Open(id uuid.UUID) (io.ReadSeekCloser, error)
 }
 
 type usecase struct {
 	postgres Postgres
-	volume   Volume
+	storage  Storage
 }
 
-func New(postgres Postgres, volume Volume) Usecase {
-	return &usecase{postgres: postgres, volume: volume}
+func New(postgres Postgres, storage Storage) Usecase {
+	return &usecase{postgres: postgres, storage: storage}
 }
 
 func (u *usecase) DownloadFile(ctx context.Context, in Input) (Output, error) {
@@ -33,11 +33,11 @@ func (u *usecase) DownloadFile(ctx context.Context, in Input) (Output, error) {
 	}
 	file, err := u.postgres.GetFileByID(ctx, in.ID)
 	if err != nil {
-		return Output{}, fmt.Errorf("get downloadable file: %w", err)
+		return Output{}, fmt.Errorf("get file metadata: %w", err)
 	}
-	content, err := u.volume.Open(file.Attributes().StoredName())
+	content, err := u.storage.Open(file.StoredName())
 	if err != nil {
-		return Output{}, fmt.Errorf("open downloadable file: %w", err)
+		return Output{}, fmt.Errorf("open file from storage: %w", err)
 	}
 	return Output{File: file, Content: content}, nil
 }

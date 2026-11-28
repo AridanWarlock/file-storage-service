@@ -18,7 +18,7 @@ type Config struct {
 	Directory string `env:"UPLOADS_DIR,notEmpty" envDefault:"uploads"`
 }
 
-type Volume struct {
+type Storage struct {
 	root *os.Root
 }
 
@@ -32,7 +32,7 @@ type contextReader struct {
 	reader io.Reader
 }
 
-func NewVolume(cfg Config) (*Volume, error) {
+func New(cfg Config) (*Storage, error) {
 	if err := os.MkdirAll(cfg.Directory, 0o750); err != nil {
 		return nil, fmt.Errorf("create storage directory: %w", err)
 	}
@@ -40,14 +40,14 @@ func NewVolume(cfg Config) (*Volume, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open storage directory: %w", err)
 	}
-	return &Volume{root: root}, nil
+	return &Storage{root: root}, nil
 }
 
-func (v *Volume) Close() error {
+func (v *Storage) Close() error {
 	return v.root.Close()
 }
 
-func (v *Volume) Stage(ctx context.Context, id uuid.UUID, input io.Reader, limit int64) (_ Content, err error) {
+func (v *Storage) Stage(ctx context.Context, id uuid.UUID, input io.Reader, limit int64) (_ Content, err error) {
 	reader := bufio.NewReader(io.LimitReader(contextReader{ctx: ctx, reader: input}, limit+1))
 	header, err := reader.Peek(512)
 	if err != nil && !errors.Is(err, io.EOF) {
@@ -75,7 +75,7 @@ func (v *Volume) Stage(ctx context.Context, id uuid.UUID, input io.Reader, limit
 	return Content{Size: size, MIMEType: http.DetectContentType(header)}, nil
 }
 
-func (v *Volume) Publish(id uuid.UUID) error {
+func (v *Storage) Publish(id uuid.UUID) error {
 	err := v.root.Rename(stagedName(id), id.String())
 	if errors.Is(err, os.ErrNotExist) {
 		// A previous attempt can have moved the file before acknowledging the job.
@@ -89,7 +89,7 @@ func (v *Volume) Publish(id uuid.UUID) error {
 	return nil
 }
 
-func (v *Volume) Open(id uuid.UUID) (io.ReadSeekCloser, error) {
+func (v *Storage) Open(id uuid.UUID) (io.ReadSeekCloser, error) {
 	file, err := v.root.Open(id.String())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("%w: %w", errs.NotFound, err)
@@ -100,7 +100,7 @@ func (v *Volume) Open(id uuid.UUID) (io.ReadSeekCloser, error) {
 	return file, nil
 }
 
-func (v *Volume) Remove(id uuid.UUID) error {
+func (v *Storage) Remove(id uuid.UUID) error {
 	// Removing staging first makes this safe against a concurrent atomic Publish.
 	for _, name := range []string{stagedName(id), id.String()} {
 		if err := v.root.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -119,4 +119,45 @@ func (r contextReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return r.reader.Read(p)
+}
+
+func (v *Storage) Recover(id uuid.UUID, expectedSize int64) (bool, error) {
+	info, err := v.root.Stat(id.String())
+	if err == nil {
+		return info.Mode().IsRegular() && info.Size() == expectedSize, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return false, fmt.Errorf("stat stored file: %w", err)
+	}
+
+	file, err := v.root.Open(stagedName(id))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("open staged file for recovery: %w", err)
+	}
+	info, statErr := file.Stat()
+	var syncErr error
+	matches := statErr == nil && info.Mode().IsRegular() && info.Size() == expectedSize
+	if matches {
+		syncErr = file.Sync()
+	}
+	if err := errors.Join(statErr, syncErr, file.Close()); err != nil {
+		return false, fmt.Errorf("verify staged file for recovery: %w", err)
+	}
+	if !matches {
+		return false, nil
+	}
+	if err := v.Publish(id); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func (c Config) Validate() error {
+	if c.Directory == "" {
+		return fmt.Errorf("%w: UPLOADS_DIR is required", errs.InvalidInput)
+	}
+	return nil
 }

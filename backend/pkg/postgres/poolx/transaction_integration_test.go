@@ -24,24 +24,25 @@ func TestTransactionDoesNotLeakAcrossClients(t *testing.T) {
 	selectID := sq.Expr("SELECT id FROM " + table)
 	ctx := t.Context()
 
-	err := writer.InTransaction(ctx, func(txCtx context.Context) error {
-		require.NoError(t, writer.Execx(txCtx, insert))
+	require.PanicsWithValue(t, "nested PostgreSQL transaction", func() {
+		_ = writer.InTransaction(ctx, func(txCtx context.Context) error {
+			require.NoError(t, writer.Execx(txCtx, insert))
 
-		var id int64
-		require.NoError(t, writer.Getx(txCtx, &id, selectID))
-		require.EqualValues(t, 1, id)
-		require.ErrorIs(t, reader.Getx(txCtx, &id, selectID), errs.NotFound)
+			var id int64
+			require.NoError(t, writer.Getx(txCtx, &id, selectID))
+			require.EqualValues(t, 1, id)
+			require.ErrorIs(t, reader.Getx(txCtx, &id, selectID), errs.NotFound)
 
-		return writer.InTransaction(txCtx, func(context.Context) error {
-			t.Fatal("nested transaction callback ran")
-			return nil
+			return writer.InTransaction(txCtx, func(context.Context) error {
+				t.Fatal("nested transaction callback ran")
+				return nil
+			})
 		})
 	})
-	require.ErrorIs(t, err, errs.InvalidInput)
 	var id int64
 	require.ErrorIs(t, writer.Getx(ctx, &id, selectID), errs.NotFound)
 
-	err = writer.InTransaction(ctx, func(txCtx context.Context) error {
+	err := writer.InTransaction(ctx, func(txCtx context.Context) error {
 		return writer.Execx(txCtx, insert)
 	})
 	require.NoError(t, err)

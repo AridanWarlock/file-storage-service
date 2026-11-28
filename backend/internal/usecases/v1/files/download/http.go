@@ -4,7 +4,6 @@ import (
 	"mime"
 	"net/http"
 
-	"filestorage/internal/domain"
 	"filestorage/pkg/httpin"
 	"filestorage/pkg/httpout"
 	"filestorage/pkg/httpsrv"
@@ -33,7 +32,7 @@ func (h handler) downloadFile(w http.ResponseWriter, r *http.Request) {
 		h.respond.Error(w, r, err)
 		return
 	}
-	out, err := h.usecase.DownloadFile(r.Context(), Input{ID: domain.FileID(id)})
+	out, err := h.usecase.DownloadFile(r.Context(), Input{ID: id})
 	if err != nil {
 		h.respond.Error(w, r, err)
 		return
@@ -44,7 +43,7 @@ func (h handler) downloadFile(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 
-	file := out.File.Attributes()
+	file := out.File
 	w.Header().Set("Content-Type", file.MIMEType())
 	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{
 		"filename": file.OriginalName(),

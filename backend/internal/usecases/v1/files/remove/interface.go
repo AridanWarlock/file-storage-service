@@ -3,14 +3,13 @@ package remove
 import (
 	"context"
 
-	"filestorage/internal/domain"
 	"filestorage/pkg/validate"
 )
 
 const MaxIDs = 100
 
 type Input struct {
-	IDs []domain.FileID
+	IDs []int64
 }
 
 func (in Input) Validate() error {

@@ -6,7 +6,7 @@ MODULE := filestorage
 GCI_VERSION := v0.14.0
 GOLANGCI_LINT_VERSION := v2.15.0
 MOCKERY_VERSION := v3.9.2
-GOOSE_VERSION := v3.27.0
+GOOSE_VERSION := v3.30.2
 GOOSE_TAGS := no_clickhouse no_mssql no_mysql no_sqlite3 no_vertica no_ydb
 GCI_SECTIONS := -s standard -s default -s 'prefix($(MODULE))'
 

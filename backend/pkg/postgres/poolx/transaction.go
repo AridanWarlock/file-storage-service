@@ -23,11 +23,11 @@ func (c *Client) executor(ctx context.Context) executor {
 
 func (c *Client) InTransaction(ctx context.Context, fn func(context.Context) error) (err error) {
 	if fn == nil {
-		return fmt.Errorf("%w: nil PostgreSQL transaction callback", errs.InvalidInput)
+		panic("nil PostgreSQL transaction callback")
 	}
 	key := transactionKey{client: c}
 	if _, ok := ctx.Value(key).(pgx.Tx); ok {
-		return fmt.Errorf("%w: nested PostgreSQL transaction", errs.InvalidInput)
+		panic("nested PostgreSQL transaction")
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()

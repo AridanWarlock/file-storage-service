@@ -3,7 +3,6 @@ package upload
 import (
 	"context"
 	"errors"
-	"io"
 	"strings"
 	"testing"
 	"time"
@@ -17,84 +16,45 @@ import (
 	"filestorage/pkg/filestorage"
 )
 
-func TestUploadStagesFilesConcurrently(t *testing.T) {
+func TestUploadContinuesAfterFailedFile(t *testing.T) {
 	t.Parallel()
-	db, disk := NewMockPostgres(t), NewMockVolume(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-	bothStarted := make(chan uuid.UUID, 2)
-	release := make(chan struct{})
-	db.EXPECT().ReserveUploads(mock.Anything, mock.Anything).Return(nil).Once()
-	disk.EXPECT().Stage(mock.Anything, mock.Anything, mock.Anything, int64(MaxFileBytes)).
-		RunAndReturn(func(ctx context.Context, id uuid.UUID, reader io.Reader, _ int64) (filestorage.Content, error) {
-			bothStarted <- id
-			select {
-			case <-release:
-				content, err := io.ReadAll(reader)
-				return filestorage.Content{Size: int64(len(content)), MIMEType: "text/plain"}, err
-			case <-ctx.Done():
-				return filestorage.Content{}, ctx.Err()
-			}
-		}).Twice()
-	db.EXPECT().ActivateUploads(mock.Anything, mock.MatchedBy(func(files []domain.Attributes) bool {
-		return len(files) == 2 && files[0].OriginalName() == "one.txt" && files[1].Size() == 6
-	})).Return(nil, nil).Once()
-
-	done := make(chan error, 1)
-	go func() {
-		_, err := New(db, disk).UploadFiles(ctx, Input{Files: []File{
-			{Name: " one.txt ", Content: strings.NewReader("first")},
-			{Name: "two.txt", Content: strings.NewReader("second")},
-		}})
-		done <- err
-	}()
+	db, disk := NewMockPostgres(t), NewMockStorage(t)
+	db.EXPECT().InTransaction(mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Times(3)
 	var ids []uuid.UUID
-	for range 2 {
-		select {
-		case id := <-bothStarted:
-			ids = append(ids, id)
-		case <-ctx.Done():
-		}
-	}
-	close(release)
-	require.NoError(t, <-done)
-	require.Len(t, ids, 2)
-	require.NotEqual(t, ids[0], ids[1])
-}
+	db.EXPECT().CreateFile(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, in domain.FileMetaInput) (domain.FileMeta, error) {
+			ids = append(ids, in.StoredName)
+			return domain.RestoreFileMeta(int64(len(ids)), in)
+		}).Twice()
+	db.EXPECT().EnqueueFileJobs(mock.Anything, mock.Anything, domain.FileRecoverUpload, mock.Anything).
+		Run(func(_ context.Context, keys []uuid.UUID, _ domain.FileOperation, expiry time.Time) {
+			require.Equal(t, []uuid.UUID{ids[len(ids)-1]}, keys)
+			require.True(t, expiry.After(time.Now()))
+		}).Return(nil).Twice()
+	diskErr := errors.New("write failed")
+	first := mock.MatchedBy(func(id uuid.UUID) bool { return len(ids) > 0 && ids[0] == id })
+	disk.EXPECT().Stage(mock.Anything, first, mock.Anything, int64(1)).Return(filestorage.Content{}, diskErr).Once()
+	db.EXPECT().ExpediteUpload(mock.Anything, first).Return(nil).Once()
 
-func TestUploadExpiresReservationsOnFailure(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name       string
-		writeError error
-		dbError    error
-	}{
-		{name: "cannot stage", writeError: errors.New("disk unavailable")},
-		{name: "ambiguous activation", dbError: errs.CommitUnknown},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			db, disk := NewMockPostgres(t), NewMockVolume(t)
-			var reserved []uuid.UUID
-			db.EXPECT().ReserveUploads(mock.Anything, mock.Anything).
-				Run(func(_ context.Context, ids []uuid.UUID) { reserved = ids }).Return(nil).Once()
-			disk.EXPECT().Stage(mock.Anything, mock.Anything, mock.Anything, int64(MaxFileBytes)).
-				Return(filestorage.Content{Size: 1, MIMEType: "text/plain"}, tc.writeError).Once()
-			if tc.writeError == nil {
-				db.EXPECT().ActivateUploads(mock.Anything, mock.Anything).Return(nil, tc.dbError).Once()
-			}
-			db.EXPECT().ExpireUploads(mock.Anything, mock.MatchedBy(func(ids []uuid.UUID) bool {
-				return len(ids) == 1 && ids[0] == reserved[0]
-			})).Return(nil).Once()
+	second := mock.MatchedBy(func(id uuid.UUID) bool { return len(ids) == 2 && ids[1] == id })
+	disk.EXPECT().Stage(mock.Anything, second, mock.Anything, int64(2)).Return(filestorage.Content{Size: 2}, nil).Once()
+	disk.EXPECT().Publish(second).Return(nil).Once()
+	db.EXPECT().LockFileJob(mock.Anything, second, (*uuid.UUID)(nil)).Return(true, nil).Once()
+	db.EXPECT().MarkFileLoaded(mock.Anything, second).Return(nil).Once()
+	db.EXPECT().DeleteFileJob(mock.Anything, second).Return(nil).Once()
 
-			_, err := New(db, disk).UploadFiles(t.Context(), Input{Files: []File{
-				{Name: "one.txt", Content: strings.NewReader("a")},
-			}})
-			expected := tc.writeError
-			if expected == nil {
-				expected = tc.dbError
-			}
-			require.ErrorIs(t, err, expected)
-		})
-	}
+	cfg := Config{MaxFiles: 3, MaxFileBytes: 10}
+	out, err := New(db, disk, cfg).UploadFiles(t.Context(), Input{Files: []UploadFile{
+		{Name: "first.txt", Size: 1, Content: strings.NewReader("a")},
+		{Name: "large.txt", Size: 11, Content: strings.NewReader("12345678901")},
+		{Name: " second.txt ", Size: 2, Content: strings.NewReader("ok")},
+	}})
+	require.NoError(t, err)
+	require.Len(t, out.Files, 3)
+	require.ErrorIs(t, out.Files[0].Err, diskErr)
+	require.ErrorIs(t, out.Files[1].Err, errs.TooLarge)
+	require.NoError(t, out.Files[2].Err)
+	require.Equal(t, domain.FileLoaded, out.Files[2].State)
+	require.Equal(t, "second.txt", out.Files[2].Name)
 }

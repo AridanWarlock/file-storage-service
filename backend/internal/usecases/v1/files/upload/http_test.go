@@ -12,41 +12,44 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"filestorage/internal/domain"
+	"filestorage/pkg/errs"
 	"filestorage/pkg/httpout"
-	"filestorage/pkg/httpsrv"
 	"filestorage/pkg/logger"
 )
 
-func TestUploadRouteAcceptsMultipartFiles(t *testing.T) {
+func TestUploadRouteReturnsPerFileResult(t *testing.T) {
 	t.Parallel()
 	usecase := NewMockUsecase(t)
 	usecase.EXPECT().UploadFiles(mock.Anything, mock.Anything).
 		Run(func(_ context.Context, input Input) {
 			require.Len(t, input.Files, 2)
-			for i, name := range []string{"one.txt", "two.txt"} {
-				require.Equal(t, name, input.Files[i].Name)
-				content, err := io.ReadAll(input.Files[i].Content)
-				require.NoError(t, err)
-				require.Equal(t, name, string(content))
-			}
-		}).Return(Output{}, nil).Once()
-	req := multipartRequest(t, "files", "one.txt", "two.txt")
+			content, err := io.ReadAll(input.Files[0].Content)
+			require.NoError(t, err)
+			require.Equal(t, "one.txt", string(content))
+			require.EqualValues(t, 7, input.Files[0].Size)
+			require.ErrorIs(t, input.Files[1].Err, errs.TooLarge)
+		}).Return(Output{Files: []FileResult{
+		{ID: 1, Name: "one.txt", State: domain.FileLoaded},
+		{Name: "oversized.txt", Err: errs.TooLarge},
+	}}, nil).Once()
+	req := multipartRequest(t, "files", "one.txt", "oversized.txt")
 	recorder := httptest.NewRecorder()
-	route := Route(usecase, httpout.NewResponder(logger.NewWriter(io.Discard)))
+	log := logger.NewWriter(io.Discard)
+	cfg := Config{MaxFiles: 2, MaxConcurrent: 1, MaxFileBytes: 8, MaxBodyBytes: 1024}
+	Route(usecase, httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
 
-	httpsrv.NewMux(route).ServeHTTP(recorder, req)
-
-	require.Equal(t, http.StatusAccepted, recorder.Code)
-	require.JSONEq(t, "[]", recorder.Body.String())
+	require.Equal(t, http.StatusOK, recorder.Code)
+	require.JSONEq(t, `[{"id":1,"fileName":"one.txt","status":"loaded"},{"fileName":"oversized.txt","status":"failed","error":"file_too_large"}]`, recorder.Body.String())
 }
 
 func TestUploadRouteRejectsWrongField(t *testing.T) {
 	t.Parallel()
 	req := multipartRequest(t, "other", "one.txt")
 	recorder := httptest.NewRecorder()
-	route := Route(NewMockUsecase(t), httpout.NewResponder(logger.NewWriter(io.Discard)))
-
-	route.Handler.ServeHTTP(recorder, req)
+	log := logger.NewWriter(io.Discard)
+	cfg := Config{MaxFiles: 2, MaxConcurrent: 1, MaxFileBytes: 8, MaxBodyBytes: 1024}
+	Route(NewMockUsecase(t), httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 }
 

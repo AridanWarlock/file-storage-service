@@ -6,35 +6,50 @@ import (
 	"strings"
 
 	sq "github.com/Masterminds/squirrel"
+	"github.com/google/uuid"
 
 	"filestorage/internal/domain"
 	"filestorage/pkg/core"
 	"filestorage/pkg/errs"
+	"filestorage/pkg/sliceutils"
 )
 
-func (r *Repository) ListFiles(
-	ctx context.Context,
-	filter domain.FileQuery,
-	limit core.PageLimit,
-) ([]domain.File, error) {
+func (r *Repository) ListFiles(ctx context.Context, query domain.FileQuery, limit core.PageLimit) ([]domain.FileMeta, error) {
 	column := fileUploadedAt
-	switch filter.Sort {
-	case domain.SortFileName:
+	switch query.Sort {
+	case domain.FileSortName:
 		column = fileOriginalName
-	case domain.SortFileSize:
+	case domain.FileSortSize:
 		column = fileSize
 	}
-	direction := " ASC"
-	if filter.Descending {
-		direction = " DESC"
-	}
 	q := r.builder.Select(fileColumns...).From(fileTable).
-		Where(sq.Eq{"ready": true}).
-		OrderBy(column+direction, fileID+direction).
-		Limit(uint64(limit)).Offset(filter.Offset)
-	if filter.AfterID != nil {
-		q = q.Where(sq.Gt{fileID: *filter.AfterID})
+		Where(sq.Eq{fileState: domain.FileLoaded}).
+		OrderBy(core.OrderBy(column, query.Order), core.OrderBy(fileID, query.Order)).
+		Limit(limit)
+	if cursor := query.After; cursor != nil {
+		op := ">"
+		if query.Order == core.Desc {
+			op = "<"
+		}
+		var value any = cursor.UploadedAt
+		switch query.Sort {
+		case domain.FileSortName:
+			value = cursor.Name
+		case domain.FileSortSize:
+			value = cursor.Size
+		}
+		q = q.Where("("+column+", "+fileID+") "+op+" (?, ?)", value, cursor.ID)
 	}
+	q = filterFiles(q, query.Filter)
+
+	var rows []fileRow
+	if err := r.pool.Selectx(ctx, &rows, q); err != nil {
+		return nil, fmt.Errorf("list file metadata: %w", err)
+	}
+	return sliceutils.Map(rows, fileRow.toDomain), nil
+}
+
+func filterFiles(q sq.SelectBuilder, filter domain.FileQueryFilter) sq.SelectBuilder {
 	if filter.NameContains != "" {
 		q = q.Where("strpos(lower("+fileOriginalName+"), lower(?)) > 0", filter.NameContains)
 	}
@@ -47,50 +62,68 @@ func (r *Repository) ListFiles(
 	if filter.To != nil {
 		q = q.Where(sq.Lt{fileUploadedAt: *filter.To})
 	}
-
-	var rows []fileRow
-	if err := r.pool.Selectx(ctx, &rows, q); err != nil {
-		return nil, fmt.Errorf("list file metadata: %w", err)
-	}
-	return toFiles(rows), nil
+	return q
 }
 
-func (r *Repository) GetFileByID(ctx context.Context, id domain.FileID) (domain.File, error) {
-	q := r.builder.Select(fileColumns...).From(fileTable).Where(sq.Eq{fileID: id, "ready": true})
+func (r *Repository) GetFileByID(ctx context.Context, id int64) (domain.FileMeta, error) {
+	return r.getFile(ctx, sq.Eq{fileID: id, fileState: domain.FileLoaded})
+}
+
+func (r *Repository) GetFileByStorageID(ctx context.Context, id uuid.UUID) (domain.FileMeta, error) {
+	return r.getFile(ctx, sq.Eq{fileStoredName: id})
+}
+
+func (r *Repository) getFile(ctx context.Context, where sq.Eq) (domain.FileMeta, error) {
+	q := r.builder.Select(fileColumns...).From(fileTable).Where(where)
 	var row fileRow
 	if err := r.pool.Getx(ctx, &row, q); err != nil {
-		return domain.File{}, fmt.Errorf("get file metadata by ID: %w", err)
+		return domain.FileMeta{}, fmt.Errorf("get file metadata: %w", err)
 	}
 	return row.toDomain(), nil
 }
 
-func (r *Repository) DeleteFiles(ctx context.Context, ids []domain.FileID) error {
-	q := sq.Expr(`WITH deleted AS (
-		DELETE FROM file_metadata WHERE id = ANY($1::bigint[]) RETURNING stored_file_name
-	)
-	INSERT INTO file_jobs (storage_id, operation, available_at)
-	SELECT stored_file_name, 'delete', now() FROM deleted
-	ON CONFLICT (storage_id) DO UPDATE
-	SET operation = 'delete', available_at = now(), token = NULL`, ids)
+func (r *Repository) CreateFile(ctx context.Context, in domain.FileMetaInput) (domain.FileMeta, error) {
+	q := r.builder.Insert(fileTable).Columns(fileInsertColumns...).
+		Values(in.OriginalName, in.StoredName, in.Size, in.MIMEType, in.UploadedAt, in.State, in.ExpiresAt).
+		Suffix("RETURNING " + strings.Join(fileColumns, ", "))
+	var row fileRow
+	if err := r.pool.Getx(ctx, &row, q); err != nil {
+		return domain.FileMeta{}, fmt.Errorf("create file metadata: %w", err)
+	}
+	return row.toDomain(), nil
+}
+
+func (r *Repository) MarkFilesToDelete(ctx context.Context, ids []int64) ([]uuid.UUID, error) {
+	q := r.builder.Update(fileTable).
+		Set(fileState, domain.FileToDelete).
+		Where(sq.Eq{fileID: ids, fileState: domain.FileLoaded}).
+		Suffix("RETURNING " + fileStoredName)
+	var storedIDs []uuid.UUID
+	if err := r.pool.Selectx(ctx, &storedIDs, q); err != nil {
+		return nil, fmt.Errorf("mark file metadata for deletion: %w", err)
+	}
+	return storedIDs, nil
+}
+
+func (r *Repository) MarkFileLoaded(ctx context.Context, id uuid.UUID) error {
+	q := r.builder.Update(fileTable).
+		Set(fileState, domain.FileLoaded).
+		Set(fileExpiresAt, nil).
+		Where(sq.Eq{fileStoredName: id, fileState: domain.FileUploading})
 	count, err := r.pool.ExecRows(ctx, q)
 	if err != nil {
-		return fmt.Errorf("delete metadata and enqueue storage removal: %w", err)
+		return fmt.Errorf("mark file loaded: %w", err)
 	}
-	if count == 0 {
-		return errs.NotFound
+	if count != 1 {
+		return errs.Conflict
 	}
 	return nil
 }
 
-func (r *Repository) insertFiles(ctx context.Context, files []domain.Attributes) ([]domain.File, error) {
-	q := r.builder.Insert(fileTable).Columns(fileInsertColumns...)
-	for _, attributes := range files {
-		q = q.Values(newFileRow(attributes).Values()...)
+func (r *Repository) DeleteFileByStorageID(ctx context.Context, id uuid.UUID, state domain.FileState) error {
+	q := r.builder.Delete(fileTable).Where(sq.Eq{fileStoredName: id, fileState: state})
+	if err := r.pool.Execx(ctx, q); err != nil {
+		return fmt.Errorf("delete file metadata: %w", err)
 	}
-	q = q.Suffix("RETURNING " + strings.Join(fileColumns, ", "))
-	var rows []fileRow
-	if err := r.pool.Selectx(ctx, &rows, q); err != nil {
-		return nil, fmt.Errorf("insert file metadata: %w", err)
-	}
-	return toFiles(rows), nil
+	return nil
 }

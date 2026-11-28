@@ -49,3 +49,10 @@ func TestCommitKeepsUnknownOutcome(t *testing.T) {
 	require.ErrorIs(t, err, errs.CommitUnknown)
 	require.ErrorIs(t, err, connectionLost)
 }
+
+func TestNilTransactionCallbackPanics(t *testing.T) {
+	t.Parallel()
+	require.PanicsWithValue(t, "nil PostgreSQL transaction callback", func() {
+		_ = (&Client{}).InTransaction(t.Context(), nil)
+	})
+}

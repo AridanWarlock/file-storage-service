@@ -1,97 +1,179 @@
 package upload
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"golang.org/x/sync/errgroup"
 
 	"filestorage/internal/domain"
 	"filestorage/pkg/errs"
 	"filestorage/pkg/filestorage"
+	"filestorage/pkg/telemetry"
 )
 
+// The job becomes eligible after the writing deadline and an extra minute for finalization.
+const writeTimeout = 2 * time.Minute
+const reservationDuration = writeTimeout + time.Minute
+
 type Postgres interface {
-	ReserveUploads(ctx context.Context, ids []uuid.UUID) error
-	ActivateUploads(ctx context.Context, files []domain.Attributes) ([]domain.File, error)
-	ExpireUploads(ctx context.Context, ids []uuid.UUID) error
+	InTransaction(ctx context.Context, fn func(ctx context.Context) error) error
+	CreateFile(ctx context.Context, in domain.FileMetaInput) (domain.FileMeta, error)
+	EnqueueFileJobs(ctx context.Context, ids []uuid.UUID, operation domain.FileOperation, availableAt time.Time) error
+	LockFileJob(ctx context.Context, id uuid.UUID, token *uuid.UUID) (bool, error)
+	MarkFileLoaded(ctx context.Context, id uuid.UUID) error
+	DeleteFileJob(ctx context.Context, id uuid.UUID) error
+	ExpediteUpload(ctx context.Context, id uuid.UUID) error
 }
 
-type Volume interface {
+type Storage interface {
 	Stage(ctx context.Context, id uuid.UUID, input io.Reader, limit int64) (filestorage.Content, error)
+	Publish(id uuid.UUID) error
 }
 
 type usecase struct {
 	postgres Postgres
-	volume   Volume
+	storage  Storage
+	cfg      Config
 }
 
-func New(postgres Postgres, volume Volume) Usecase {
-	return &usecase{postgres: postgres, volume: volume}
+func New(postgres Postgres, storage Storage, cfg Config) Usecase {
+	return &usecase{postgres: postgres, storage: storage, cfg: cfg}
 }
 
-func (u *usecase) UploadFiles(ctx context.Context, in Input) (_ Output, err error) {
-	if err := in.Validate(); err != nil {
-		return Output{}, err
+func (u *usecase) UploadFiles(ctx context.Context, in Input) (Output, error) {
+	if len(in.Files) == 0 {
+		return Output{}, fmt.Errorf("%w: at least one file is required", errs.InvalidInput)
 	}
-	names := make([]string, len(in.Files))
-	ids := make([]uuid.UUID, len(in.Files))
-	for i, file := range in.Files {
-		if file.Content == nil {
-			return Output{}, fmt.Errorf("%w: missing file content", errs.InvalidInput)
-		}
-		names[i] = strings.TrimSpace(file.Name)
-		if err := domain.ValidateOriginalName(names[i]); err != nil {
+	if len(in.Files) > u.cfg.MaxFiles {
+		return Output{}, errs.TooLarge
+	}
+	out := Output{Files: make([]FileResult, 0, len(in.Files))}
+	for _, file := range in.Files {
+		if err := ctx.Err(); err != nil {
 			return Output{}, err
 		}
-		ids[i] = uuid.New()
+		out.Files = append(out.Files, u.uploadFile(ctx, file))
+	}
+	return out, nil
+}
+
+func (u *usecase) uploadFile(ctx context.Context, file UploadFile) (result FileResult) {
+	ctx, span := telemetry.Start(ctx, "upload file")
+	defer func() { telemetry.End(span, result.Err) }()
+	result.Name = strings.TrimSpace(file.Name)
+	if file.Err != nil {
+		result.Err = file.Err
+		return result
+	}
+	if file.Size > u.cfg.MaxFileBytes {
+		result.Err = errs.TooLarge
+		return result
+	}
+	if file.Size < 0 || file.Content == nil {
+		result.Err = fmt.Errorf("%w: invalid file content", errs.InvalidInput)
+		return result
+	}
+	if err := domain.ValidateOriginalName(result.Name); err != nil {
+		result.Err = err
+		return result
+	}
+	reader := bufio.NewReader(file.Content)
+	header, err := reader.Peek(512)
+	if err != nil && !errors.Is(err, io.EOF) {
+		result.Err = fmt.Errorf("read file header: %w", err)
+		return result
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
-	if err := u.postgres.ReserveUploads(ctx, ids); err != nil {
-		return Output{}, fmt.Errorf("reserve upload batch: %w", err)
+	now := time.Now().UTC()
+	expires := now.Add(reservationDuration)
+	input := domain.FileMetaInput{
+		OriginalName: result.Name,
+		StoredName:   uuid.New(),
+		Size:         file.Size,
+		MIMEType:     http.DetectContentType(header),
+		UploadedAt:   now,
+		State:        domain.FileUploading,
+		ExpiresAt:    &expires,
 	}
-	defer func() {
-		if err == nil {
-			return
-		}
-		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		// An ambiguous activation can only expire reservations still in staging.
-		err = errors.Join(err, u.postgres.ExpireUploads(cleanupCtx, ids))
-	}()
-
-	files := make([]domain.Attributes, len(in.Files))
-	group, stageCtx := errgroup.WithContext(ctx)
-	group.SetLimit(4)
-	for i, input := range in.Files {
-		group.Go(func() error {
-			content, err := u.volume.Stage(stageCtx, ids[i], input.Content, MaxFileBytes)
-			if err != nil {
-				return fmt.Errorf("stage file %d: %w", i+1, err)
-			}
-			files[i], err = domain.NewAttributes(domain.AttributesInput{
-				OriginalName: names[i],
-				StoredName:   ids[i],
-				Size:         content.Size,
-				MIMEType:     content.MIMEType,
-				UploadedAt:   time.Now(),
-			})
-			return err
-		})
-	}
-	if err := group.Wait(); err != nil {
-		return Output{}, err
-	}
-	accepted, err := u.postgres.ActivateUploads(ctx, files)
+	saved, err := u.reserve(ctx, input)
 	if err != nil {
-		return Output{}, fmt.Errorf("accept upload batch: %w", err)
+		result.Err = err
+		return result
 	}
-	return Output{Files: accepted}, nil
+	result.ID = saved.ID()
+	result.State = domain.FileUploading
+
+	content, err := u.storage.Stage(ctx, input.StoredName, reader, file.Size)
+	if err != nil || content.Size != file.Size {
+		if err == nil {
+			err = fmt.Errorf("%w: file size differs from the multipart size", errs.InvalidInput)
+		}
+		result.Err = errors.Join(err, u.expedite(ctx, input.StoredName))
+		return result
+	}
+	if err := ctx.Err(); err != nil {
+		result.Err = errors.Join(err, u.expedite(ctx, input.StoredName))
+		return result
+	}
+	if err := u.storage.Publish(input.StoredName); err != nil {
+		result.Err = errors.Join(err, u.expedite(ctx, input.StoredName))
+		return result
+	}
+
+	if err := u.complete(ctx, input.StoredName); err != nil {
+		result.Err = errors.Join(err, u.expedite(ctx, input.StoredName))
+		return result
+	}
+	result.State = domain.FileLoaded
+	return result
+}
+
+func (u *usecase) reserve(ctx context.Context, in domain.FileMetaInput) (domain.FileMeta, error) {
+	if err := in.Validate(); err != nil {
+		return domain.FileMeta{}, err
+	}
+	var saved domain.FileMeta
+	err := u.postgres.InTransaction(ctx, func(ctx context.Context) error {
+		var err error
+		saved, err = u.postgres.CreateFile(ctx, in)
+		if err != nil {
+			return err
+		}
+		return u.postgres.EnqueueFileJobs(ctx, []uuid.UUID{in.StoredName}, domain.FileRecoverUpload, *in.ExpiresAt)
+	})
+	if err != nil {
+		return domain.FileMeta{}, fmt.Errorf("reserve upload: %w", err)
+	}
+	return saved, nil
+}
+
+func (u *usecase) complete(ctx context.Context, id uuid.UUID) error {
+	return u.postgres.InTransaction(ctx, func(ctx context.Context) error {
+		owned, err := u.postgres.LockFileJob(ctx, id, nil)
+		if err != nil {
+			return err
+		}
+		if !owned {
+			return errs.Conflict
+		}
+		if err := u.postgres.MarkFileLoaded(ctx, id); err != nil {
+			return err
+		}
+		return u.postgres.DeleteFileJob(ctx, id)
+	})
+}
+
+func (u *usecase) expedite(ctx context.Context, id uuid.UUID) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return u.postgres.ExpediteUpload(ctx, id)
 }

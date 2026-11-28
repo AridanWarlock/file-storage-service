@@ -26,7 +26,12 @@ func TestMultipartLimitIncludesEpilogue(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/", &body)
 	req.ContentLength = -1
 	req.Header.Set("Content-Type", writer.FormDataContentType())
-	_, err = ReadMultipart(httptest.NewRecorder(), req, limit)
+	reader, err := Multipart(httptest.NewRecorder(), req, limit)
+	require.NoError(t, err)
+	form, err := reader.ReadForm(1024)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, form.RemoveAll()) })
+	_, err = io.Copy(io.Discard, req.Body)
 	var maxBytes *http.MaxBytesError
 	require.ErrorAs(t, err, &maxBytes)
 	require.Equal(t, limit, maxBytes.Limit)

@@ -16,12 +16,8 @@ services:
       retries: 15
 
   migrate:
-    build:
-      context: backend
-      dockerfile: cmd/Dockerfile
-      target: migrate
-      args:
-        GOOSE_VERSION: v3.27.0
+    image: ghcr.io/pressly/goose:v3.30.2
+    command: ["-dir", "/migrations", "up"]
     environment:
       PGHOST: db
       PGDATABASE: ${POSTGRES_DB:-file_storage}
@@ -29,6 +25,8 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:-file_storage_dev}
       GOOSE_DRIVER: postgres
       GOOSE_DBSTRING: sslmode=disable
+    volumes:
+      - ./backend/migrations:/migrations:ro
     depends_on:
       db:
         condition: service_healthy
@@ -37,29 +35,37 @@ services:
     build:
       context: backend
       dockerfile: cmd/Dockerfile
-      target: app
     environment:
       <<: *postgres-env
       POSTGRES_HOST: db
       POSTGRES_SSLMODE: disable
       HTTP_ADDRESS: ":8080"
+      HTTP_READ_TIMEOUT: ${HTTP_READ_TIMEOUT:-15m}
+      HTTP_WRITE_TIMEOUT: ${HTTP_WRITE_TIMEOUT:-20m}
       UPLOADS_DIR: /app/uploads
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-json}
-    user: "${FSS_USER:-0:0}"
+      UPLOAD_MAX_FILES: ${UPLOAD_MAX_FILES:-20}
+      UPLOAD_MAX_FILE_BYTES: ${UPLOAD_MAX_FILE_BYTES:-268435456}
+      UPLOAD_MAX_BODY_BYTES: ${UPLOAD_MAX_BODY_BYTES:-1073741824}
+      UPLOAD_MAX_CONCURRENT: ${UPLOAD_MAX_CONCURRENT:-2}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
     read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,size=128m,mode=1777
+    cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    stop_grace_period: 15s
+    stop_grace_period: 20s
     ports:
       - "127.0.0.1:${HTTP_PORT:-8080}:8080"
     volumes:
-      - "${UPLOADS_HOST_DIR:-./uploads}:/app/uploads"
+      - "${UPLOADS_HOST_DIR:-uploads}:/app/uploads"
+      - upload_spool:/app/spool
     depends_on:
       migrate:
         condition: service_completed_successfully
 
 volumes:
   postgres:
+  uploads:
+  upload_spool:

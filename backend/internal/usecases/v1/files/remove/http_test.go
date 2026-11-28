@@ -10,21 +10,19 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
-	"filestorage/internal/domain"
 	"filestorage/pkg/httpout"
-	"filestorage/pkg/httpsrv"
 	"filestorage/pkg/logger"
 )
 
 func TestDeleteRouteReturnsNoContent(t *testing.T) {
 	t.Parallel()
 	usecase := NewMockUsecase(t)
-	usecase.EXPECT().DeleteFiles(mock.Anything, Input{IDs: []domain.FileID{2, 9}}).Return(nil).Once()
+	usecase.EXPECT().DeleteFiles(mock.Anything, Input{IDs: []int64{2, 9}}).Return(nil).Once()
 	log := logger.NewWriter(io.Discard)
 	req := httptest.NewRequest(http.MethodDelete, "/api/v1/files?ids=2,9", nil)
 	recorder := httptest.NewRecorder()
 
-	httpsrv.NewMux(Route(usecase, httpout.NewResponder(log))).ServeHTTP(recorder, req)
+	Route(usecase, httpout.NewResponder(log)).Handler.ServeHTTP(recorder, req)
 
 	require.Equal(t, http.StatusNoContent, recorder.Code)
 	require.Empty(t, recorder.Body.String())

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 
 	"filestorage/pkg/httpout"
 	"filestorage/pkg/logger"
@@ -17,7 +18,7 @@ func TestRecoverRespondsBeforeHeadersAreCommitted(t *testing.T) {
 	t.Parallel()
 	var logs bytes.Buffer
 	log := logger.NewWriter(&logs)
-	handler := New(log, httpout.NewResponder(log)).Default(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := New(log, httpout.NewResponder(log), sdktrace.NewTracerProvider()).Default(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", "attachment")
 		panic("internal diagnostic")
 	}))
@@ -33,13 +34,14 @@ func TestRecoverRespondsBeforeHeadersAreCommitted(t *testing.T) {
 	requestID := recorder.Header().Get(RequestIDHeader)
 	require.NotEmpty(t, requestID)
 	require.Contains(t, logs.String(), requestID)
+	require.Len(t, recorder.Header().Get(TraceIDHeader), 32)
 	require.Contains(t, logs.String(), `"status":500`)
 }
 
 func TestRecoverAbortsCommittedResponse(t *testing.T) {
 	t.Parallel()
 	log := logger.NewWriter(io.Discard)
-	handler := New(log, httpout.NewResponder(log)).Default(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := New(log, httpout.NewResponder(log), sdktrace.NewTracerProvider()).Default(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, err := w.Write([]byte("file bytes"))
 		require.NoError(t, err)
 		panic("error after write")

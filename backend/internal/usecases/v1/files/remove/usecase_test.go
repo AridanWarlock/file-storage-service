@@ -1,8 +1,10 @@
 package remove
 
 import (
+	"context"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -10,16 +12,33 @@ import (
 	"filestorage/pkg/errs"
 )
 
+func TestDeleteFilesMarksAndEnqueuesInsideTransaction(t *testing.T) {
+	t.Parallel()
+	db := NewMockPostgres(t)
+	txn, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ids := []int64{1, 2}
+	stored := []uuid.UUID{uuid.New()}
+	db.EXPECT().InTransaction(mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, fn func(context.Context) error) error { return fn(txn) }).Once()
+	db.EXPECT().MarkFilesToDelete(txn, ids).Return(stored, nil).Once()
+	db.EXPECT().EnqueueFileJobs(txn, stored, domain.FileRemoveContent, mock.Anything).Return(nil).Once()
+
+	require.NoError(t, New(db).DeleteFiles(t.Context(), Input{IDs: ids}))
+}
+
 func TestDeleteFilesReportsMissingBatch(t *testing.T) {
 	t.Parallel()
 	db := NewMockPostgres(t)
-	ids := []domain.FileID{1, 2}
-	db.EXPECT().DeleteFiles(mock.Anything, ids).Return(errs.NotFound).Once()
+	ids := []int64{1, 2}
+	db.EXPECT().InTransaction(mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Once()
+	db.EXPECT().MarkFilesToDelete(mock.Anything, ids).Return(nil, nil).Once()
 	require.ErrorIs(t, New(db).DeleteFiles(t.Context(), Input{IDs: ids}), errs.NotFound)
 }
 
 func TestDeleteFilesRejectsInvalidIDsBeforeStorage(t *testing.T) {
 	t.Parallel()
 	db := NewMockPostgres(t)
-	require.ErrorIs(t, New(db).DeleteFiles(t.Context(), Input{IDs: []domain.FileID{1, 0}}), errs.InvalidInput)
+	require.ErrorIs(t, New(db).DeleteFiles(t.Context(), Input{IDs: []int64{1, 0}}), errs.InvalidInput)
 }

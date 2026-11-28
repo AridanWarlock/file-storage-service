@@ -152,27 +152,27 @@ func (_m *MockPostgres) EXPECT() *MockPostgres_Expecter {
 }
 
 // ListFiles provides a mock function for the type MockPostgres
-func (_mock *MockPostgres) ListFiles(ctx context.Context, filter domain.FileQuery, limit core.PageLimit) ([]domain.File, error) {
-	ret := _mock.Called(ctx, filter, limit)
+func (_mock *MockPostgres) ListFiles(ctx context.Context, query domain.FileQuery, limit core.PageLimit) ([]domain.FileMeta, error) {
+	ret := _mock.Called(ctx, query, limit)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListFiles")
 	}
 
-	var r0 []domain.File
+	var r0 []domain.FileMeta
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileQuery, core.PageLimit) ([]domain.File, error)); ok {
-		return returnFunc(ctx, filter, limit)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileQuery, core.PageLimit) ([]domain.FileMeta, error)); ok {
+		return returnFunc(ctx, query, limit)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileQuery, core.PageLimit) []domain.File); ok {
-		r0 = returnFunc(ctx, filter, limit)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileQuery, core.PageLimit) []domain.FileMeta); ok {
+		r0 = returnFunc(ctx, query, limit)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]domain.File)
+			r0 = ret.Get(0).([]domain.FileMeta)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.FileQuery, core.PageLimit) error); ok {
-		r1 = returnFunc(ctx, filter, limit)
+		r1 = returnFunc(ctx, query, limit)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -186,13 +186,13 @@ type MockPostgres_ListFiles_Call struct {
 
 // ListFiles is a helper method to define mock.On call
 //   - ctx context.Context
-//   - filter domain.FileQuery
+//   - query domain.FileQuery
 //   - limit core.PageLimit
-func (_e *MockPostgres_Expecter) ListFiles(ctx any, filter any, limit any) *MockPostgres_ListFiles_Call {
-	return &MockPostgres_ListFiles_Call{Call: _e.mock.On("ListFiles", ctx, filter, limit)}
+func (_e *MockPostgres_Expecter) ListFiles(ctx any, query any, limit any) *MockPostgres_ListFiles_Call {
+	return &MockPostgres_ListFiles_Call{Call: _e.mock.On("ListFiles", ctx, query, limit)}
 }
 
-func (_c *MockPostgres_ListFiles_Call) Run(run func(ctx context.Context, filter domain.FileQuery, limit core.PageLimit)) *MockPostgres_ListFiles_Call {
+func (_c *MockPostgres_ListFiles_Call) Run(run func(ctx context.Context, query domain.FileQuery, limit core.PageLimit)) *MockPostgres_ListFiles_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -215,12 +215,12 @@ func (_c *MockPostgres_ListFiles_Call) Run(run func(ctx context.Context, filter 
 	return _c
 }
 
-func (_c *MockPostgres_ListFiles_Call) Return(files []domain.File, err error) *MockPostgres_ListFiles_Call {
-	_c.Call.Return(files, err)
+func (_c *MockPostgres_ListFiles_Call) Return(fileMetas []domain.FileMeta, err error) *MockPostgres_ListFiles_Call {
+	_c.Call.Return(fileMetas, err)
 	return _c
 }
 
-func (_c *MockPostgres_ListFiles_Call) RunAndReturn(run func(ctx context.Context, filter domain.FileQuery, limit core.PageLimit) ([]domain.File, error)) *MockPostgres_ListFiles_Call {
+func (_c *MockPostgres_ListFiles_Call) RunAndReturn(run func(ctx context.Context, query domain.FileQuery, limit core.PageLimit) ([]domain.FileMeta, error)) *MockPostgres_ListFiles_Call {
 	_c.Call.Return(run)
 	return _c
 }

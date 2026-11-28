@@ -8,14 +8,12 @@ const (
 	fileSize         = "file_size"
 	fileMIMEType     = "mime_type"
 	fileUploadedAt   = "upload_date"
+	fileState        = "state"
+	fileExpiresAt    = "expires_at"
 )
 
 var fileInsertColumns = []string{
-	fileOriginalName,
-	fileStoredName,
-	fileSize,
-	fileMIMEType,
-	fileUploadedAt,
+	fileOriginalName, fileStoredName, fileSize, fileMIMEType, fileUploadedAt, fileState, fileExpiresAt,
 }
 
 var fileColumns = append([]string{fileID}, fileInsertColumns...)

@@ -5,18 +5,19 @@ import (
 	"io"
 
 	"filestorage/internal/domain"
+	"filestorage/pkg/validate"
 )
 
 type Input struct {
-	ID domain.FileID
+	ID int64
 }
 
 func (in Input) Validate() error {
-	return in.ID.Validate()
+	return validate.Check(validate.V.Var(in.ID, "gt=0"))
 }
 
 type Output struct {
-	File    domain.File
+	File    domain.FileMeta
 	Content io.ReadSeekCloser
 }
 

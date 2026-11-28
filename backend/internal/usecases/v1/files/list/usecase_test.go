@@ -14,15 +14,15 @@ import (
 func TestListFilesAppliesDefaultLimit(t *testing.T) {
 	t.Parallel()
 	db := NewMockPostgres(t)
-	filter := domain.FileQuery{Sort: domain.SortFileName, NameContains: "report"}
-	db.EXPECT().ListFiles(mock.Anything, filter, defaultLimit).Return(nil, nil).Once()
-	_, err := New(db).ListFiles(t.Context(), Input{Filter: filter})
+	query := domain.FileQuery{Sort: domain.FileSortName, Order: core.Asc, Filter: domain.FileQueryFilter{NameContains: "report"}}
+	db.EXPECT().ListFiles(mock.Anything, query, defaultLimit+1).Return(nil, nil).Once()
+	_, err := New(db).ListFiles(t.Context(), Input{Query: query})
 	require.NoError(t, err)
 }
 
 func TestListFilesRejectsExcessiveLimit(t *testing.T) {
 	t.Parallel()
 	limit := core.PageLimit(1001)
-	_, err := New(NewMockPostgres(t)).ListFiles(t.Context(), Input{Limit: &limit})
+	_, err := New(NewMockPostgres(t)).ListFiles(t.Context(), Input{Query: domain.FileQuery{Sort: domain.FileSortName, Order: core.Asc}, Limit: &limit})
 	require.ErrorIs(t, err, errs.InvalidInput)
 }

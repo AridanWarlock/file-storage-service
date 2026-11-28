@@ -7,6 +7,7 @@ package upload
 import (
 	"context"
 	"io"
+	"time"
 
 	"github.com/google/uuid"
 	mock "github.com/stretchr/testify/mock"
@@ -153,55 +154,53 @@ func (_m *MockPostgres) EXPECT() *MockPostgres_Expecter {
 	return &MockPostgres_Expecter{mock: &_m.Mock}
 }
 
-// ActivateUploads provides a mock function for the type MockPostgres
-func (_mock *MockPostgres) ActivateUploads(ctx context.Context, files []domain.Attributes) ([]domain.File, error) {
-	ret := _mock.Called(ctx, files)
+// CreateFile provides a mock function for the type MockPostgres
+func (_mock *MockPostgres) CreateFile(ctx context.Context, in domain.FileMetaInput) (domain.FileMeta, error) {
+	ret := _mock.Called(ctx, in)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ActivateUploads")
+		panic("no return value specified for CreateFile")
 	}
 
-	var r0 []domain.File
+	var r0 domain.FileMeta
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, []domain.Attributes) ([]domain.File, error)); ok {
-		return returnFunc(ctx, files)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileMetaInput) (domain.FileMeta, error)); ok {
+		return returnFunc(ctx, in)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, []domain.Attributes) []domain.File); ok {
-		r0 = returnFunc(ctx, files)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileMetaInput) domain.FileMeta); ok {
+		r0 = returnFunc(ctx, in)
 	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]domain.File)
-		}
+		r0 = ret.Get(0).(domain.FileMeta)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, []domain.Attributes) error); ok {
-		r1 = returnFunc(ctx, files)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.FileMetaInput) error); ok {
+		r1 = returnFunc(ctx, in)
 	} else {
 		r1 = ret.Error(1)
 	}
 	return r0, r1
 }
 
-// MockPostgres_ActivateUploads_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ActivateUploads'
-type MockPostgres_ActivateUploads_Call struct {
+// MockPostgres_CreateFile_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateFile'
+type MockPostgres_CreateFile_Call struct {
 	*mock.Call
 }
 
-// ActivateUploads is a helper method to define mock.On call
+// CreateFile is a helper method to define mock.On call
 //   - ctx context.Context
-//   - files []domain.Attributes
-func (_e *MockPostgres_Expecter) ActivateUploads(ctx any, files any) *MockPostgres_ActivateUploads_Call {
-	return &MockPostgres_ActivateUploads_Call{Call: _e.mock.On("ActivateUploads", ctx, files)}
+//   - in domain.FileMetaInput
+func (_e *MockPostgres_Expecter) CreateFile(ctx any, in any) *MockPostgres_CreateFile_Call {
+	return &MockPostgres_CreateFile_Call{Call: _e.mock.On("CreateFile", ctx, in)}
 }
 
-func (_c *MockPostgres_ActivateUploads_Call) Run(run func(ctx context.Context, files []domain.Attributes)) *MockPostgres_ActivateUploads_Call {
+func (_c *MockPostgres_CreateFile_Call) Run(run func(ctx context.Context, in domain.FileMetaInput)) *MockPostgres_CreateFile_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 []domain.Attributes
+		var arg1 domain.FileMetaInput
 		if args[1] != nil {
-			arg1 = args[1].([]domain.Attributes)
+			arg1 = args[1].(domain.FileMetaInput)
 		}
 		run(
 			arg0,
@@ -211,46 +210,105 @@ func (_c *MockPostgres_ActivateUploads_Call) Run(run func(ctx context.Context, f
 	return _c
 }
 
-func (_c *MockPostgres_ActivateUploads_Call) Return(files1 []domain.File, err error) *MockPostgres_ActivateUploads_Call {
-	_c.Call.Return(files1, err)
+func (_c *MockPostgres_CreateFile_Call) Return(fileMeta domain.FileMeta, err error) *MockPostgres_CreateFile_Call {
+	_c.Call.Return(fileMeta, err)
 	return _c
 }
 
-func (_c *MockPostgres_ActivateUploads_Call) RunAndReturn(run func(ctx context.Context, files []domain.Attributes) ([]domain.File, error)) *MockPostgres_ActivateUploads_Call {
+func (_c *MockPostgres_CreateFile_Call) RunAndReturn(run func(ctx context.Context, in domain.FileMetaInput) (domain.FileMeta, error)) *MockPostgres_CreateFile_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// ExpireUploads provides a mock function for the type MockPostgres
-func (_mock *MockPostgres) ExpireUploads(ctx context.Context, ids []uuid.UUID) error {
-	ret := _mock.Called(ctx, ids)
+// DeleteFileJob provides a mock function for the type MockPostgres
+func (_mock *MockPostgres) DeleteFileJob(ctx context.Context, id uuid.UUID) error {
+	ret := _mock.Called(ctx, id)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ExpireUploads")
+		panic("no return value specified for DeleteFileJob")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, []uuid.UUID) error); ok {
-		r0 = returnFunc(ctx, ids)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, id)
 	} else {
 		r0 = ret.Error(0)
 	}
 	return r0
 }
 
-// MockPostgres_ExpireUploads_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExpireUploads'
-type MockPostgres_ExpireUploads_Call struct {
+// MockPostgres_DeleteFileJob_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteFileJob'
+type MockPostgres_DeleteFileJob_Call struct {
 	*mock.Call
 }
 
-// ExpireUploads is a helper method to define mock.On call
+// DeleteFileJob is a helper method to define mock.On call
 //   - ctx context.Context
-//   - ids []uuid.UUID
-func (_e *MockPostgres_Expecter) ExpireUploads(ctx any, ids any) *MockPostgres_ExpireUploads_Call {
-	return &MockPostgres_ExpireUploads_Call{Call: _e.mock.On("ExpireUploads", ctx, ids)}
+//   - id uuid.UUID
+func (_e *MockPostgres_Expecter) DeleteFileJob(ctx any, id any) *MockPostgres_DeleteFileJob_Call {
+	return &MockPostgres_DeleteFileJob_Call{Call: _e.mock.On("DeleteFileJob", ctx, id)}
 }
 
-func (_c *MockPostgres_ExpireUploads_Call) Run(run func(ctx context.Context, ids []uuid.UUID)) *MockPostgres_ExpireUploads_Call {
+func (_c *MockPostgres_DeleteFileJob_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockPostgres_DeleteFileJob_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPostgres_DeleteFileJob_Call) Return(err error) *MockPostgres_DeleteFileJob_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockPostgres_DeleteFileJob_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) error) *MockPostgres_DeleteFileJob_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// EnqueueFileJobs provides a mock function for the type MockPostgres
+func (_mock *MockPostgres) EnqueueFileJobs(ctx context.Context, ids []uuid.UUID, operation domain.FileOperation, availableAt time.Time) error {
+	ret := _mock.Called(ctx, ids, operation, availableAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for EnqueueFileJobs")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []uuid.UUID, domain.FileOperation, time.Time) error); ok {
+		r0 = returnFunc(ctx, ids, operation, availableAt)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockPostgres_EnqueueFileJobs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'EnqueueFileJobs'
+type MockPostgres_EnqueueFileJobs_Call struct {
+	*mock.Call
+}
+
+// EnqueueFileJobs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - ids []uuid.UUID
+//   - operation domain.FileOperation
+//   - availableAt time.Time
+func (_e *MockPostgres_Expecter) EnqueueFileJobs(ctx any, ids any, operation any, availableAt any) *MockPostgres_EnqueueFileJobs_Call {
+	return &MockPostgres_EnqueueFileJobs_Call{Call: _e.mock.On("EnqueueFileJobs", ctx, ids, operation, availableAt)}
+}
+
+func (_c *MockPostgres_EnqueueFileJobs_Call) Run(run func(ctx context.Context, ids []uuid.UUID, operation domain.FileOperation, availableAt time.Time)) *MockPostgres_EnqueueFileJobs_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -260,62 +318,72 @@ func (_c *MockPostgres_ExpireUploads_Call) Run(run func(ctx context.Context, ids
 		if args[1] != nil {
 			arg1 = args[1].([]uuid.UUID)
 		}
+		var arg2 domain.FileOperation
+		if args[2] != nil {
+			arg2 = args[2].(domain.FileOperation)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
+			arg3,
 		)
 	})
 	return _c
 }
 
-func (_c *MockPostgres_ExpireUploads_Call) Return(err error) *MockPostgres_ExpireUploads_Call {
+func (_c *MockPostgres_EnqueueFileJobs_Call) Return(err error) *MockPostgres_EnqueueFileJobs_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockPostgres_ExpireUploads_Call) RunAndReturn(run func(ctx context.Context, ids []uuid.UUID) error) *MockPostgres_ExpireUploads_Call {
+func (_c *MockPostgres_EnqueueFileJobs_Call) RunAndReturn(run func(ctx context.Context, ids []uuid.UUID, operation domain.FileOperation, availableAt time.Time) error) *MockPostgres_EnqueueFileJobs_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// ReserveUploads provides a mock function for the type MockPostgres
-func (_mock *MockPostgres) ReserveUploads(ctx context.Context, ids []uuid.UUID) error {
-	ret := _mock.Called(ctx, ids)
+// ExpediteUpload provides a mock function for the type MockPostgres
+func (_mock *MockPostgres) ExpediteUpload(ctx context.Context, id uuid.UUID) error {
+	ret := _mock.Called(ctx, id)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ReserveUploads")
+		panic("no return value specified for ExpediteUpload")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, []uuid.UUID) error); ok {
-		r0 = returnFunc(ctx, ids)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, id)
 	} else {
 		r0 = ret.Error(0)
 	}
 	return r0
 }
 
-// MockPostgres_ReserveUploads_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ReserveUploads'
-type MockPostgres_ReserveUploads_Call struct {
+// MockPostgres_ExpediteUpload_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExpediteUpload'
+type MockPostgres_ExpediteUpload_Call struct {
 	*mock.Call
 }
 
-// ReserveUploads is a helper method to define mock.On call
+// ExpediteUpload is a helper method to define mock.On call
 //   - ctx context.Context
-//   - ids []uuid.UUID
-func (_e *MockPostgres_Expecter) ReserveUploads(ctx any, ids any) *MockPostgres_ReserveUploads_Call {
-	return &MockPostgres_ReserveUploads_Call{Call: _e.mock.On("ReserveUploads", ctx, ids)}
+//   - id uuid.UUID
+func (_e *MockPostgres_Expecter) ExpediteUpload(ctx any, id any) *MockPostgres_ExpediteUpload_Call {
+	return &MockPostgres_ExpediteUpload_Call{Call: _e.mock.On("ExpediteUpload", ctx, id)}
 }
 
-func (_c *MockPostgres_ReserveUploads_Call) Run(run func(ctx context.Context, ids []uuid.UUID)) *MockPostgres_ReserveUploads_Call {
+func (_c *MockPostgres_ExpediteUpload_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockPostgres_ExpediteUpload_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 []uuid.UUID
+		var arg1 uuid.UUID
 		if args[1] != nil {
-			arg1 = args[1].([]uuid.UUID)
+			arg1 = args[1].(uuid.UUID)
 		}
 		run(
 			arg0,
@@ -325,27 +393,213 @@ func (_c *MockPostgres_ReserveUploads_Call) Run(run func(ctx context.Context, id
 	return _c
 }
 
-func (_c *MockPostgres_ReserveUploads_Call) Return(err error) *MockPostgres_ReserveUploads_Call {
+func (_c *MockPostgres_ExpediteUpload_Call) Return(err error) *MockPostgres_ExpediteUpload_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockPostgres_ReserveUploads_Call) RunAndReturn(run func(ctx context.Context, ids []uuid.UUID) error) *MockPostgres_ReserveUploads_Call {
+func (_c *MockPostgres_ExpediteUpload_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) error) *MockPostgres_ExpediteUpload_Call {
 	_c.Call.Return(run)
 	return _c
 }
 
-// NewMockVolume creates a new instance of MockVolume. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
+// InTransaction provides a mock function for the type MockPostgres
+func (_mock *MockPostgres) InTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
+	ret := _mock.Called(ctx, fn)
+
+	if len(ret) == 0 {
+		panic("no return value specified for InTransaction")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, func(ctx context.Context) error) error); ok {
+		r0 = returnFunc(ctx, fn)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockPostgres_InTransaction_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InTransaction'
+type MockPostgres_InTransaction_Call struct {
+	*mock.Call
+}
+
+// InTransaction is a helper method to define mock.On call
+//   - ctx context.Context
+//   - fn func(ctx context.Context) error
+func (_e *MockPostgres_Expecter) InTransaction(ctx any, fn any) *MockPostgres_InTransaction_Call {
+	return &MockPostgres_InTransaction_Call{Call: _e.mock.On("InTransaction", ctx, fn)}
+}
+
+func (_c *MockPostgres_InTransaction_Call) Run(run func(ctx context.Context, fn func(ctx context.Context) error)) *MockPostgres_InTransaction_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 func(ctx context.Context) error
+		if args[1] != nil {
+			arg1 = args[1].(func(ctx context.Context) error)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPostgres_InTransaction_Call) Return(err error) *MockPostgres_InTransaction_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockPostgres_InTransaction_Call) RunAndReturn(run func(ctx context.Context, fn func(ctx context.Context) error) error) *MockPostgres_InTransaction_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LockFileJob provides a mock function for the type MockPostgres
+func (_mock *MockPostgres) LockFileJob(ctx context.Context, id uuid.UUID, token *uuid.UUID) (bool, error) {
+	ret := _mock.Called(ctx, id, token)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockFileJob")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, *uuid.UUID) (bool, error)); ok {
+		return returnFunc(ctx, id, token)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID, *uuid.UUID) bool); ok {
+		r0 = returnFunc(ctx, id, token)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID, *uuid.UUID) error); ok {
+		r1 = returnFunc(ctx, id, token)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockPostgres_LockFileJob_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockFileJob'
+type MockPostgres_LockFileJob_Call struct {
+	*mock.Call
+}
+
+// LockFileJob is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+//   - token *uuid.UUID
+func (_e *MockPostgres_Expecter) LockFileJob(ctx any, id any, token any) *MockPostgres_LockFileJob_Call {
+	return &MockPostgres_LockFileJob_Call{Call: _e.mock.On("LockFileJob", ctx, id, token)}
+}
+
+func (_c *MockPostgres_LockFileJob_Call) Run(run func(ctx context.Context, id uuid.UUID, token *uuid.UUID)) *MockPostgres_LockFileJob_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		var arg2 *uuid.UUID
+		if args[2] != nil {
+			arg2 = args[2].(*uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPostgres_LockFileJob_Call) Return(b bool, err error) *MockPostgres_LockFileJob_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *MockPostgres_LockFileJob_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, token *uuid.UUID) (bool, error)) *MockPostgres_LockFileJob_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// MarkFileLoaded provides a mock function for the type MockPostgres
+func (_mock *MockPostgres) MarkFileLoaded(ctx context.Context, id uuid.UUID) error {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for MarkFileLoaded")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockPostgres_MarkFileLoaded_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MarkFileLoaded'
+type MockPostgres_MarkFileLoaded_Call struct {
+	*mock.Call
+}
+
+// MarkFileLoaded is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+func (_e *MockPostgres_Expecter) MarkFileLoaded(ctx any, id any) *MockPostgres_MarkFileLoaded_Call {
+	return &MockPostgres_MarkFileLoaded_Call{Call: _e.mock.On("MarkFileLoaded", ctx, id)}
+}
+
+func (_c *MockPostgres_MarkFileLoaded_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockPostgres_MarkFileLoaded_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPostgres_MarkFileLoaded_Call) Return(err error) *MockPostgres_MarkFileLoaded_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockPostgres_MarkFileLoaded_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) error) *MockPostgres_MarkFileLoaded_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// NewMockStorage creates a new instance of MockStorage. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
-func NewMockVolume(t interface {
+func NewMockStorage(t interface {
 	mock.TestingT
 	Cleanup(func())
-}) *MockVolume {
+}) *MockStorage {
 	if helper, ok := t.(interface{ Helper() }); ok {
 		helper.Helper()
 	}
 
-	mock := &MockVolume{}
+	mock := &MockStorage{}
 	mock.Mock.Test(t)
 
 	t.Cleanup(func() {
@@ -358,21 +612,72 @@ func NewMockVolume(t interface {
 	return mock
 }
 
-// MockVolume is an autogenerated mock type for the Volume type
-type MockVolume struct {
+// MockStorage is an autogenerated mock type for the Storage type
+type MockStorage struct {
 	mock.Mock
 }
 
-type MockVolume_Expecter struct {
+type MockStorage_Expecter struct {
 	mock *mock.Mock
 }
 
-func (_m *MockVolume) EXPECT() *MockVolume_Expecter {
-	return &MockVolume_Expecter{mock: &_m.Mock}
+func (_m *MockStorage) EXPECT() *MockStorage_Expecter {
+	return &MockStorage_Expecter{mock: &_m.Mock}
 }
 
-// Stage provides a mock function for the type MockVolume
-func (_mock *MockVolume) Stage(ctx context.Context, id uuid.UUID, input io.Reader, limit int64) (filestorage.Content, error) {
+// Publish provides a mock function for the type MockStorage
+func (_mock *MockStorage) Publish(id uuid.UUID) error {
+	ret := _mock.Called(id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Publish")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(uuid.UUID) error); ok {
+		r0 = returnFunc(id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockStorage_Publish_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Publish'
+type MockStorage_Publish_Call struct {
+	*mock.Call
+}
+
+// Publish is a helper method to define mock.On call
+//   - id uuid.UUID
+func (_e *MockStorage_Expecter) Publish(id any) *MockStorage_Publish_Call {
+	return &MockStorage_Publish_Call{Call: _e.mock.On("Publish", id)}
+}
+
+func (_c *MockStorage_Publish_Call) Run(run func(id uuid.UUID)) *MockStorage_Publish_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 uuid.UUID
+		if args[0] != nil {
+			arg0 = args[0].(uuid.UUID)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockStorage_Publish_Call) Return(err error) *MockStorage_Publish_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockStorage_Publish_Call) RunAndReturn(run func(id uuid.UUID) error) *MockStorage_Publish_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Stage provides a mock function for the type MockStorage
+func (_mock *MockStorage) Stage(ctx context.Context, id uuid.UUID, input io.Reader, limit int64) (filestorage.Content, error) {
 	ret := _mock.Called(ctx, id, input, limit)
 
 	if len(ret) == 0 {
@@ -397,8 +702,8 @@ func (_mock *MockVolume) Stage(ctx context.Context, id uuid.UUID, input io.Reade
 	return r0, r1
 }
 
-// MockVolume_Stage_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Stage'
-type MockVolume_Stage_Call struct {
+// MockStorage_Stage_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Stage'
+type MockStorage_Stage_Call struct {
 	*mock.Call
 }
 
@@ -407,11 +712,11 @@ type MockVolume_Stage_Call struct {
 //   - id uuid.UUID
 //   - input io.Reader
 //   - limit int64
-func (_e *MockVolume_Expecter) Stage(ctx any, id any, input any, limit any) *MockVolume_Stage_Call {
-	return &MockVolume_Stage_Call{Call: _e.mock.On("Stage", ctx, id, input, limit)}
+func (_e *MockStorage_Expecter) Stage(ctx any, id any, input any, limit any) *MockStorage_Stage_Call {
+	return &MockStorage_Stage_Call{Call: _e.mock.On("Stage", ctx, id, input, limit)}
 }
 
-func (_c *MockVolume_Stage_Call) Run(run func(ctx context.Context, id uuid.UUID, input io.Reader, limit int64)) *MockVolume_Stage_Call {
+func (_c *MockStorage_Stage_Call) Run(run func(ctx context.Context, id uuid.UUID, input io.Reader, limit int64)) *MockStorage_Stage_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -439,12 +744,12 @@ func (_c *MockVolume_Stage_Call) Run(run func(ctx context.Context, id uuid.UUID,
 	return _c
 }
 
-func (_c *MockVolume_Stage_Call) Return(content filestorage.Content, err error) *MockVolume_Stage_Call {
+func (_c *MockStorage_Stage_Call) Return(content filestorage.Content, err error) *MockStorage_Stage_Call {
 	_c.Call.Return(content, err)
 	return _c
 }
 
-func (_c *MockVolume_Stage_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, input io.Reader, limit int64) (filestorage.Content, error)) *MockVolume_Stage_Call {
+func (_c *MockStorage_Stage_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, input io.Reader, limit int64) (filestorage.Content, error)) *MockStorage_Stage_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -1,13 +1,14 @@
 package domain
 
-import "github.com/google/uuid"
+import (
+	"github.com/google/uuid"
+)
 
 type FileOperation string
 
 const (
-	StageUpload   FileOperation = "staging"
-	PublishUpload FileOperation = "publish"
-	RemoveContent FileOperation = "delete"
+	FileRecoverUpload FileOperation = "upload"
+	FileRemoveContent FileOperation = "delete"
 )
 
 type FileJob struct {

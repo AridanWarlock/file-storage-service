@@ -20,19 +20,6 @@ import (
 	"filestorage/pkg/errs"
 )
 
-func testAttributes(t *testing.T, name uuid.UUID) domain.Attributes {
-	t.Helper()
-	attributes, err := domain.NewAttributes(domain.AttributesInput{
-		OriginalName: "document.pdf",
-		StoredName:   name,
-		Size:         32,
-		MIMEType:     "application/pdf",
-		UploadedAt:   time.Date(2026, 5, 1, 9, 0, 0, 0, time.UTC),
-	})
-	require.NoError(t, err)
-	return attributes
-}
-
 func integrationRepository(t *testing.T) *Repository {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
@@ -76,165 +63,124 @@ func integrationRepository(t *testing.T) *Repository {
 	query := repoURL.Query()
 	query.Set("search_path", schema)
 	repoURL.RawQuery = query.Encode()
-	repo, err := New(ctx, Config{ConnectionString: repoURL.String(), Timeout: 5 * time.Second})
+	repo, err := open(ctx, repoURL.String(), 5*time.Second)
 	require.NoError(t, err)
 	t.Cleanup(repo.Close)
 	return repo
 }
 
-func TestRepositoryFileLifecycle(t *testing.T) {
+func TestFileStatesAndKeysetTieBreaker(t *testing.T) {
 	t.Parallel()
 	repo := integrationRepository(t)
 	ctx := t.Context()
-	first, second := testAttributes(t, uuid.New()), testAttributes(t, uuid.New())
-	ids := []uuid.UUID{first.StoredName(), second.StoredName()}
-	require.NoError(t, repo.ReserveUploads(ctx, ids))
-	accepted, err := repo.ActivateUploads(ctx, []domain.Attributes{first, second})
+	now := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
+	expires := now.Add(time.Minute)
+	first, err := repo.CreateFile(ctx, domain.FileMetaInput{
+		OriginalName: "report.txt",
+		StoredName:   uuid.New(),
+		Size:         5,
+		MIMEType:     "text/plain",
+		UploadedAt:   now,
+		State:        domain.FileUploading,
+		ExpiresAt:    &expires,
+	})
 	require.NoError(t, err)
-	require.Len(t, accepted, 2)
-	_, err = repo.GetFileByID(ctx, accepted[0].ID())
+	_, err = repo.GetFileByID(ctx, first.ID())
 	require.ErrorIs(t, err, errs.NotFound)
+	require.NoError(t, repo.MarkFileLoaded(ctx, first.StoredName()))
 
-	jobs, err := repo.ClaimFileJobs(ctx, 10)
+	second, err := repo.CreateFile(ctx, domain.FileMetaInput{
+		OriginalName: "report.txt",
+		StoredName:   uuid.New(),
+		Size:         5,
+		MIMEType:     "text/plain",
+		UploadedAt:   now,
+		State:        domain.FileLoaded,
+	})
 	require.NoError(t, err)
-	require.Len(t, jobs, 2)
-	for _, job := range jobs {
-		require.Equal(t, domain.PublishUpload, job.Operation)
-		require.NoError(t, repo.CompleteFileJob(ctx, job))
+	for _, sort := range []domain.FileSort{domain.FileSortName, domain.FileSortSize, domain.FileSortUploadDate} {
+		for _, order := range []core.Order{core.Asc, core.Desc} {
+			q := domain.FileQuery{
+				Sort: sort, Order: order,
+				Filter: domain.FileQueryFilter{NameContains: "REPORT", MIMEType: "text/plain"},
+			}
+			page, err := repo.ListFiles(ctx, q, 1)
+			require.NoError(t, err)
+			require.Len(t, page, 1)
+			after := q.Cursor(page[0])
+			q.After = &after
+			next, err := repo.ListFiles(ctx, q, 1)
+			require.NoError(t, err)
+			require.Len(t, next, 1)
+			require.ElementsMatch(t, []int64{first.ID(), second.ID()}, []int64{page[0].ID(), next[0].ID()})
+			if order == core.Asc {
+				require.Equal(t, first.ID(), page[0].ID())
+			} else {
+				require.Equal(t, second.ID(), page[0].ID())
+			}
+		}
 	}
-	filter := domain.FileQuery{
-		Sort: domain.SortFileName, NameContains: "DOCUMENT", MIMEType: "application/pdf",
-	}
-	files, err := repo.ListFiles(ctx, filter, core.PageLimit(1))
-	require.NoError(t, err)
-	require.Len(t, files, 1)
-	filter.Offset = 1
-	next, err := repo.ListFiles(ctx, filter, core.PageLimit(1))
-	require.NoError(t, err)
-	require.Len(t, next, 1)
-	require.NotEqual(t, files[0].ID(), next[0].ID())
 
-	fileIDs := []domain.FileID{accepted[0].ID(), accepted[1].ID(), 999}
-	require.NoError(t, repo.DeleteFiles(ctx, fileIDs))
-	require.ErrorIs(t, repo.DeleteFiles(ctx, fileIDs), errs.NotFound)
-	_, err = repo.GetFileByID(ctx, accepted[0].ID())
-	require.ErrorIs(t, err, errs.NotFound)
-	jobs, err = repo.ClaimFileJobs(ctx, 10)
-	require.NoError(t, err)
-	require.Len(t, jobs, 2)
-	for _, job := range jobs {
-		require.Equal(t, domain.RemoveContent, job.Operation)
-		require.NoError(t, repo.CompleteFileJob(ctx, job))
-	}
-}
-
-func TestActivationRollbackKeepsStagingJobs(t *testing.T) {
-	t.Parallel()
-	repo := integrationRepository(t)
-	ctx := t.Context()
-	require.NoError(t, repo.pool.Execx(ctx, sq.Expr("ALTER TABLE file_metadata ADD CHECK (file_size < 10)")))
-	file := testAttributes(t, uuid.New())
-	ids := []uuid.UUID{file.StoredName()}
-	require.NoError(t, repo.ReserveUploads(ctx, ids))
-	_, err := repo.ActivateUploads(ctx, []domain.Attributes{file})
+	require.NoError(t, repo.pool.Execx(ctx, sq.Expr("ALTER TABLE file_jobs ADD CHECK (operation <> 'delete')")))
+	err = repo.InTransaction(ctx, func(ctx context.Context) error {
+		ids, err := repo.MarkFilesToDelete(ctx, []int64{first.ID(), second.ID()})
+		if err != nil {
+			return err
+		}
+		require.ElementsMatch(t, []uuid.UUID{first.StoredName(), second.StoredName()}, ids)
+		return repo.EnqueueFileJobs(ctx, ids, domain.FileRemoveContent, time.Now())
+	})
 	require.Error(t, err)
-	require.NoError(t, repo.ExpireUploads(ctx, ids))
-	jobs, err := repo.ClaimFileJobs(ctx, 10)
+	saved, err := repo.GetFileByID(ctx, first.ID())
 	require.NoError(t, err)
-	require.Len(t, jobs, 1)
-	require.Equal(t, domain.StageUpload, jobs[0].Operation)
+	require.Equal(t, domain.FileLoaded, saved.State())
+	require.Nil(t, saved.ExpiresAt())
 }
 
-func TestJobLeaseAndStaleAcknowledgement(t *testing.T) {
+func TestJobLeaseAndParallelClaims(t *testing.T) {
 	t.Parallel()
 	repo := integrationRepository(t)
 	ctx := t.Context()
-	file := testAttributes(t, uuid.New())
-	require.NoError(t, repo.ReserveUploads(ctx, []uuid.UUID{file.StoredName()}))
-	accepted, err := repo.ActivateUploads(ctx, []domain.Attributes{file})
-	require.NoError(t, err)
-	jobs, err := repo.ClaimFileJobs(ctx, 1)
-	require.NoError(t, err)
-	require.Len(t, jobs, 1)
-	old := jobs[0]
-
-	jobs, err = repo.ClaimFileJobs(ctx, 1)
-	require.NoError(t, err)
-	require.Empty(t, jobs)
+	ids := []uuid.UUID{uuid.New(), uuid.New()}
+	require.NoError(t, repo.EnqueueFileJobs(ctx, ids, domain.FileRecoverUpload, time.Now()))
+	type outcome struct {
+		jobs []domain.FileJob
+		err  error
+	}
+	start := make(chan struct{})
+	done := make(chan outcome, 2)
+	for range 2 {
+		go func() {
+			<-start
+			jobs, err := repo.ClaimFileJobs(ctx, 1)
+			done <- outcome{jobs: jobs, err: err}
+		}()
+	}
+	close(start)
+	a, b := <-done, <-done
+	require.NoError(t, a.err)
+	require.NoError(t, b.err)
+	require.Len(t, a.jobs, 1)
+	require.Len(t, b.jobs, 1)
+	require.ElementsMatch(t, ids, []uuid.UUID{a.jobs[0].StorageID, b.jobs[0].StorageID})
 	require.NoError(t, repo.pool.Execx(ctx, sq.Expr("UPDATE file_jobs SET available_at = now()")))
-	jobs, err = repo.ClaimFileJobs(ctx, 1)
+	reclaimed, err := repo.ClaimFileJobs(ctx, 2)
 	require.NoError(t, err)
-	require.Len(t, jobs, 1)
-	require.NotEqual(t, old.Token, jobs[0].Token)
-	require.NoError(t, repo.CompleteFileJob(ctx, old))
-	_, err = repo.GetFileByID(ctx, accepted[0].ID())
-	require.ErrorIs(t, err, errs.NotFound)
-
-	// Delete replaces the leased publication job. Its old worker cannot make metadata visible.
-	require.NoError(t, repo.DeleteFiles(ctx, []domain.FileID{accepted[0].ID()}))
-	require.NoError(t, repo.CompleteFileJob(ctx, jobs[0]))
-	jobs, err = repo.ClaimFileJobs(ctx, 1)
-	require.NoError(t, err)
-	require.Len(t, jobs, 1)
-	require.Equal(t, domain.RemoveContent, jobs[0].Operation)
+	require.Len(t, reclaimed, 2)
+	old := a.jobs[0]
+	require.NoError(t, repo.InTransaction(ctx, func(ctx context.Context) error {
+		owned, err := repo.LockFileJob(ctx, old.StorageID, &old.Token)
+		require.NoError(t, err)
+		require.False(t, owned)
+		return nil
+	}))
 }
 
 func TestFileRowPanicsOnInvalidPersistedFile(t *testing.T) {
 	t.Parallel()
 	row := fileRow{
 		ID: 1, OriginalName: "document.pdf", StoredName: uuid.New(),
-		Size: 1, MIMEType: "invalid", UploadedAt: time.Now(),
+		Size: 1, MIMEType: "invalid", UploadedAt: time.Now(), State: domain.FileLoaded,
 	}
 	require.Panics(t, func() { row.toDomain() })
-}
-
-func TestDeleteRollsBackWhenJobInsertFails(t *testing.T) {
-	t.Parallel()
-	repo := integrationRepository(t)
-	ctx := t.Context()
-	file := testAttributes(t, uuid.New())
-	require.NoError(t, repo.ReserveUploads(ctx, []uuid.UUID{file.StoredName()}))
-	accepted, err := repo.ActivateUploads(ctx, []domain.Attributes{file})
-	require.NoError(t, err)
-	jobs, err := repo.ClaimFileJobs(ctx, 1)
-	require.NoError(t, err)
-	require.Len(t, jobs, 1)
-	require.NoError(t, repo.CompleteFileJob(ctx, jobs[0]))
-	require.NoError(t, repo.pool.Execx(ctx, sq.Expr("ALTER TABLE file_jobs ADD CHECK (operation <> 'delete')")))
-
-	id := accepted[0].ID()
-	require.Error(t, repo.DeleteFiles(ctx, []domain.FileID{id}))
-	saved, err := repo.GetFileByID(ctx, id)
-	require.NoError(t, err)
-	require.Equal(t, accepted[0], saved)
-}
-
-func TestConcurrentWorkersClaimDistinctJobs(t *testing.T) {
-	t.Parallel()
-	repo := integrationRepository(t)
-	ctx := t.Context()
-	ids := []uuid.UUID{uuid.New(), uuid.New()}
-	require.NoError(t, repo.ReserveUploads(ctx, ids))
-	require.NoError(t, repo.ExpireUploads(ctx, ids))
-
-	type result struct {
-		jobs []domain.FileJob
-		err  error
-	}
-	start := make(chan struct{})
-	results := make(chan result, 2)
-	for range 2 {
-		go func() {
-			<-start
-			jobs, err := repo.ClaimFileJobs(ctx, 1)
-			results <- result{jobs: jobs, err: err}
-		}()
-	}
-	close(start)
-	first, second := <-results, <-results
-	require.NoError(t, first.err)
-	require.NoError(t, second.err)
-	require.Len(t, first.jobs, 1)
-	require.Len(t, second.jobs, 1)
-	require.ElementsMatch(t, ids, []uuid.UUID{first.jobs[0].StorageID, second.jobs[0].StorageID})
 }

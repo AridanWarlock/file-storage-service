@@ -6,7 +6,6 @@ import (
 	"net/url"
 	"strings"
 
-	"filestorage/internal/domain"
 	"filestorage/pkg/errs"
 	"filestorage/pkg/httpin"
 	"filestorage/pkg/httpout"
@@ -50,13 +49,13 @@ func parseIDs(raw string) (Input, error) {
 	if len(parts) > MaxIDs {
 		return Input{}, fmt.Errorf("%w: too many file IDs", errs.InvalidInput)
 	}
-	ids := make([]domain.FileID, len(parts))
+	ids := make([]int64, len(parts))
 	for i, part := range parts {
 		id, err := httpin.Int64(part)
 		if err != nil {
 			return Input{}, err
 		}
-		ids[i] = domain.FileID(id)
+		ids[i] = id
 	}
 	return Input{IDs: ids}, nil
 }
