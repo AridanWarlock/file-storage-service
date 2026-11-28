@@ -43,6 +43,7 @@ services:
       HTTP_READ_TIMEOUT: ${HTTP_READ_TIMEOUT:-15m}
       HTTP_WRITE_TIMEOUT: ${HTTP_WRITE_TIMEOUT:-20m}
       UPLOADS_DIR: /app/uploads
+      TMPDIR: /app/uploads
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-json}
       UPLOAD_MAX_FILES: ${UPLOAD_MAX_FILES:-20}
@@ -59,13 +60,14 @@ services:
     ports:
       - "127.0.0.1:${HTTP_PORT:-8080}:8080"
     volumes:
-      - "${UPLOADS_HOST_DIR:-uploads}:/app/uploads"
-      - upload_spool:/app/spool
+      - type: bind
+        source: "${UPLOADS_HOST_DIR:-./uploads}"
+        target: /app/uploads
+        bind:
+          create_host_path: false
     depends_on:
       migrate:
         condition: service_completed_successfully
 
 volumes:
   postgres:
-  uploads:
-  upload_spool:
