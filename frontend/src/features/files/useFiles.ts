@@ -20,7 +20,8 @@ export function useFiles(listFiles: FilesGateway['list'], initialQuery: FileQuer
         return
       }
       setPage({ ...next, query })
-      setSelected((ids) => ids.filter((id) => next.data.some((file) => file.id === id)))
+      const visibleIds = new Set(next.data.map((file) => file.id))
+      setSelected((ids) => ids.filter((id) => visibleIds.has(id)))
       setLoading(false)
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return
@@ -44,10 +45,12 @@ export function useFiles(listFiles: FilesGateway['list'], initialQuery: FileQuer
     pageNumber: Math.floor(page.query.offset / page.query.limit) + 1,
     pageCount: Math.ceil(page.total / page.query.limit),
     find(name: string) {
-      if (name.trim() !== query.name) change({ ...query, name: name.trim(), offset: 0 })
+      const filter = name.trim()
+      if (filter !== query.name) change({ ...query, name: filter, offset: 0 })
     },
     sort: (field: SortField) => {
-      const order = field === query.sort ? (query.order === 'asc' ? 'desc' : 'asc') : field === 'fileName' ? 'asc' : 'desc'
+      let order: FileQuery['order'] = field === 'fileName' ? 'asc' : 'desc'
+      if (field === query.sort) order = query.order === 'asc' ? 'desc' : 'asc'
       change({ ...query, sort: field, order, offset: 0 })
     },
     openPage: (number: number) => {
@@ -57,8 +60,9 @@ export function useFiles(listFiles: FilesGateway['list'], initialQuery: FileQuer
       if (size !== query.limit) change({ ...query, limit: size, offset: 0 })
     },
     refresh(name = query.name) {
-      if (name.trim() !== query.name) {
-        change({ ...query, name: name.trim(), offset: 0 })
+      const filter = name.trim()
+      if (filter !== query.name) {
+        change({ ...query, name: filter, offset: 0 })
         return
       }
       setLoading(true)

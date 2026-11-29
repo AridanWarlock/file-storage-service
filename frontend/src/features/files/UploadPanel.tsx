@@ -1,18 +1,41 @@
 import { useCallback, useRef, useState } from 'react'
+import type { ChangeEvent, SubmitEvent } from 'react'
 import { Check, ChevronsDown, FilePlus, FileText, Upload, X } from 'lucide-react'
 import { errorMessage } from '../../shared/errorMessage'
-import type { FilesGateway } from './model'
+import type { FilesGateway, UploadResult } from './model'
 import { Toast } from '../../shared/Toast'
 import type { Notice } from '../../shared/Toast'
 import './upload.css'
 import { useScrollHint } from './useScrollHint'
 
-export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }: {
-  uploadFiles: FilesGateway['upload']; busy: boolean; disabled: boolean; onBusy: (busy: boolean) => void; onUploaded: (notice: Notice) => void
-}) {
+interface UploadPanelProps {
+  uploadFiles: FilesGateway['upload']
+  busy: boolean
+  disabled: boolean
+  onBusy: (busy: boolean) => void
+  onUploaded: (notice: Notice) => void
+}
+
+interface StagedFile {
+  readonly id: number
+  readonly file: File
+}
+
+function uploadNotice(results: readonly UploadResult[]): Notice {
+  const loaded = results.filter((result) => result.status === 'loaded').length
+  const pending = results.filter((result) => result.status === 'uploading').length
+  const failedNames = results.filter((result) => result.status === 'failed').map((result) => result.fileName)
+  const messages = [`Загружено файлов: ${loaded}.`]
+  if (pending > 0) messages.push(`В обработке: ${pending}.`)
+  if (failedNames.length > 0) messages.push(`Не удалось загрузить: ${failedNames.join(', ')}.`)
+  return { text: messages.join(' '), error: failedNames.length > 0 }
+}
+
+export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }: Readonly<UploadPanelProps>) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const [files, setFiles] = useState<File[]>([])
+  const nextFileId = useRef(0)
+  const [files, setFiles] = useState<readonly StagedFile[]>([])
   const { viewport, hint, update } = useScrollHint<HTMLUListElement>(files.length)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<Notice | null>(null)
@@ -24,25 +47,31 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
     if (input.current) input.current.value = ''
   }
 
+  function addFiles(event: ChangeEvent<HTMLInputElement>) {
+    const added = Array.from(event.currentTarget.files ?? [], (file): StagedFile => ({
+      id: nextFileId.current++,
+      file,
+    }))
+    event.currentTarget.value = ''
+    if (!added.length) return
+    setFiles((current) => [...current, ...added])
+    setError(null)
+  }
+
+  function removeFile(id: number) {
+    setFiles((current) => current.filter((entry) => entry.id !== id))
+    setError(null)
+  }
+
   async function upload() {
     onBusy(true)
     try {
-      const results = await uploadFiles(files, (percent) => {
+      const results = await uploadFiles(files.map((entry) => entry.file), (percent) => {
         setError(null)
         setProgress(percent)
       })
-      const loaded = results.filter((file) => file.status === 'loaded').length
-      const pending = results.filter((file) => file.status === 'uploading').length
-      const failed = results.filter((file) => file.status === 'failed')
       dialog.current?.close()
-      onUploaded({
-        text: [
-          `Загружено файлов: ${loaded}.`,
-          pending > 0 ? `В обработке: ${pending}.` : '',
-          failed.length > 0 ? `Не удалось загрузить: ${failed.map((file) => file.fileName).join(', ')}.` : '',
-        ].filter(Boolean).join(' '),
-        error: failed.length > 0,
-      })
+      onUploaded(uploadNotice(results))
     } catch (error) {
       const text = errorMessage(error)
       setError((current) => current?.text === text ? current : { text, error: true })
@@ -50,6 +79,11 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
       setProgress(null)
       onBusy(false)
     }
+  }
+
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!busy && files.length > 0) void upload()
   }
 
   return (
@@ -66,29 +100,18 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
             </div></div>
             <button type="button" className="icon-button" aria-label="Закрыть окно" disabled={busy} onClick={() => dialog.current?.close()}><X size={17} /></button>
           </header>
-          <form onSubmit={(event) => {
-            event.preventDefault()
-            if (!busy && files.length > 0) void upload()
-          }}>
+          <form onSubmit={handleSubmit}>
             <input ref={input} className="sr-only" type="file" tabIndex={-1} multiple aria-label="Выбор файлов" disabled={busy}
-              onChange={(event) => {
-                const added = Array.from(event.currentTarget.files ?? [])
-                setFiles((current) => [...current, ...added])
-                if (added.length) setError(null)
-                event.currentTarget.value = ''
-              }} />
+              onChange={addFiles} />
             {files.length > 0 && (
               <div className="staging">
                 <ul className="staged-files" ref={viewport} onScroll={update} aria-label="Файлы к загрузке">
-                  {files.map((file, index) => (
-                    <li key={index}>
+                  {files.map(({ id, file }) => (
+                    <li key={id}>
                       <FileText size={17} aria-hidden="true" />
                       <span className="truncate" title={file.name}>{file.name}</span>
                       <button type="button" className="icon-button" disabled={busy} aria-label={`Убрать ${file.name}`}
-                        onClick={() => {
-                          setFiles((current) => current.filter((_, position) => position !== index))
-                          setError(null)
-                        }}><X size={15} /></button>
+                        onClick={() => removeFile(id)}><X size={15} /></button>
                     </li>
                   ))}
                 </ul>

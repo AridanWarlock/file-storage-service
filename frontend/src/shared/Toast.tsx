@@ -3,21 +3,21 @@ import { useEffect } from 'react'
 import { CircleAlert, CircleCheck, X } from 'lucide-react'
 
 export interface Notice {
-  text: string
-  error?: boolean
+  readonly text: string
+  readonly error?: boolean
 }
 
-export function Toast({ notice, dismiss }: { notice: Notice; dismiss: () => void }) {
+export function Toast({ notice, dismiss }: Readonly<{ notice: Notice; dismiss: () => void }>) {
   useEffect(() => {
-    const timer = window.setTimeout(dismiss, 6500)
-    return () => window.clearTimeout(timer)
+    const timer = globalThis.setTimeout(dismiss, 6500)
+    return () => globalThis.clearTimeout(timer)
   }, [notice, dismiss])
 
   const Icon = notice.error ? CircleAlert : CircleCheck
   return (
-    <div className={`toast${notice.error ? ' error' : ''}`} role={notice.error ? 'alert' : 'status'}>
+    <div className={`toast${notice.error ? ' error' : ''}`}>
       <Icon size={19} aria-hidden="true" />
-      <span>{notice.text}</span>
+      {notice.error ? <span role="alert">{notice.text}</span> : <output>{notice.text}</output>}
       <button type="button" className="icon-button" aria-label="Закрыть уведомление" onClick={dismiss}><X size={16} /></button>
     </div>
   )

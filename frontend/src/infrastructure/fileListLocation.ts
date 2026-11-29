@@ -2,7 +2,7 @@ import { defaultFileQuery, pageSizes } from '../features/files/model'
 import type { FileQuery } from '../features/files/model'
 
 export function readFileQuery(): FileQuery {
-  const params = new URLSearchParams(window.location.search)
+  const params = new URLSearchParams(globalThis.location.search)
   const limit = pageSizes.find((size) => size === Number(params.get('limit'))) ?? defaultFileQuery.limit
   const page = Number(params.get('page'))
   const offset = (page - 1) * limit
@@ -18,7 +18,7 @@ export function readFileQuery(): FileQuery {
 }
 
 export function saveFileQuery(query: FileQuery) {
-  const url = new URL(window.location.href)
+  const url = new URL(globalThis.location.href)
   const values = {
     name: query.name,
     sort: query.sort === defaultFileQuery.sort ? '' : query.sort,
@@ -30,5 +30,7 @@ export function saveFileQuery(query: FileQuery) {
     if (value) url.searchParams.set(key, value)
     else url.searchParams.delete(key)
   }
-  if (url.href !== window.location.href) window.history.replaceState(null, '', url)
+  if (url.href !== globalThis.location.href) {
+    globalThis.history.replaceState(null, '', url)
+  }
 }

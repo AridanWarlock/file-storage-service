@@ -23,7 +23,7 @@ function formatSize(bytes: number) {
 }
 
 interface FileTableProps {
-  files: FileMeta[]
+  files: readonly FileMeta[]
   selected: readonly number[]
   disabled: boolean
   loading: boolean
@@ -35,10 +35,19 @@ interface FileTableProps {
   onToggleAll: () => void
 }
 
-export function FileTable({ files, selected, disabled, loading, error, query, onSort, onToggle, onToggleAll, downloadURL }: FileTableProps) {
+export function FileTable({ files, selected, disabled, loading, error, query, onSort, onToggle, onToggleAll, downloadURL }: Readonly<FileTableProps>) {
   const allSelected = files.length > 0 && selected.length === files.length
-  const { viewport, hint, wide, update } = useScrollHint<HTMLDivElement>(files.length)
+  const { viewport, hint, wide, update } = useScrollHint<HTMLElement>(files.length)
   const verticalHint = files.length > 10 ? hint : null
+  const sortDirection = query.order === 'asc' ? 'ascending' : 'descending'
+  const SortIcon = query.order === 'asc' ? ArrowUp : ArrowDown
+  let emptyMessage = 'Файлов пока нет'
+  if (error) emptyMessage = 'Список недоступен'
+  else if (query.name) emptyMessage = 'Нет файлов с таким именем'
+
+  let scrollMessage = 'Все файлы на странице видны'
+  if (verticalHint === 'more') scrollMessage = 'Прокрутите таблицу вниз'
+  else if (verticalHint === 'end') scrollMessage = 'Конец страницы'
 
   useLayoutEffect(() => {
     viewport.current?.scrollTo({ top: 0 })
@@ -46,9 +55,9 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
 
   return (
     <div className="file-table">
-      <div className="file-table-viewport"
-        ref={viewport} onScroll={update} tabIndex={files.length ? 0 : undefined} role="region" aria-label="Таблица файлов" aria-busy={loading}>
-        {files.length > 0 ? <table aria-label="Список файлов">
+      <section className="file-table-viewport"
+        ref={viewport} onScroll={update} aria-label="Таблица файлов" aria-busy={loading}>
+        {files.length > 0 && <table aria-label="Список файлов">
           <colgroup><col className="select-column" /><col /><col className="size-column" />
             <col className="date-column" /><col className="download-column" /></colgroup>
           <thead>
@@ -60,10 +69,9 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
               </th>
               {([['fileName', 'Имя файла'], ['fileSize', 'Размер'], ['uploadDate', 'Загружен']] as const).map(([field, label]) => {
                 const active = query.sort === field
-                const Icon = query.order === 'asc' ? ArrowUp : ArrowDown
                 return (
-                  <th key={field} scope="col" aria-sort={active ? (query.order === 'asc' ? 'ascending' : 'descending') : undefined}>
-                    <button className="sort-button" disabled={disabled} onClick={() => onSort(field)}>{label}<span className="sort-icon">{active && <Icon size={13} aria-hidden="true" />}</span></button>
+                  <th key={field} scope="col" aria-sort={active ? sortDirection : undefined}>
+                    <button className="sort-button" disabled={disabled} onClick={() => onSort(field)}>{label}<span className="sort-icon">{active && <SortIcon size={13} aria-hidden="true" />}</span></button>
                   </th>
                 )
               })}
@@ -95,17 +103,15 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
               </tr>
             ))}
           </tbody>
-        </table> : !loading && (
-          <div className="empty" role="status"><FolderOpen size={25} />
-            {error ? 'Список недоступен' : query.name ? 'Нет файлов с таким именем' : 'Файлов пока нет'}
-          </div>
+        </table>}
+        {files.length === 0 && !loading && (
+          <output className="empty"><FolderOpen size={25} aria-hidden="true" />{emptyMessage}</output>
         )}
-      </div>
-      {loading && <div className="table-loading" role="status"><span><LoaderCircle size={17} /> Загружаем список…</span></div>}
+      </section>
+      {loading && <output className="table-loading"><span><LoaderCircle size={17} aria-hidden="true" /> Загружаем список…</span></output>}
       {files.length > 0 && (
         <div className="table-scroll-hint">
-          {verticalHint ? <span><ChevronsDown size={16} /> {verticalHint === 'more' ? 'Прокрутите таблицу вниз' : 'Конец страницы'}</span>
-            : <span>Все файлы на странице видны</span>}
+          <span>{verticalHint && <ChevronsDown size={16} aria-hidden="true" />}{scrollMessage}</span>
           {wide && <span><ChevronsLeftRight size={16} /> Прокрутите таблицу вбок</span>}
         </div>
       )}

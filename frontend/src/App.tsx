@@ -10,7 +10,7 @@ import type { FilesGateway } from './features/files/model'
 import { useFiles } from './features/files/useFiles'
 import { readFileQuery, saveFileQuery } from './infrastructure/fileListLocation'
 
-export function App({ api }: { api: FilesGateway }) {
+export function App({ api }: Readonly<{ api: FilesGateway }>) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const showError = useCallback((text: string) => setNotice({ text, error: true }), [])
   const [initialQuery] = useState(readFileQuery)
@@ -25,14 +25,16 @@ export function App({ api }: { api: FilesGateway }) {
   useEffect(() => saveFileQuery(query), [query])
 
   async function removeSelected() {
-    if (!window.confirm(`Удалить выбранные файлы (${files.selected.length})?`)) return
+    if (!globalThis.confirm(`Удалить выбранные файлы (${files.selected.length})?`)) return
     setAction('delete')
     setNotice(null)
     try {
       const results = await api.remove(files.selected)
       const count = results.filter((result) => result.deleted).length
       const missing = results.length - count
-      setNotice({ text: count === 0 ? `Файлов уже нет: ${missing}` : `Удалено: ${count}${missing ? ` · Уже отсутствовали: ${missing}` : ''}` })
+      const message = [count === 0 ? `Файлов уже нет: ${missing}` : `Удалено: ${count}`]
+      if (count > 0 && missing > 0) message.push(`Уже отсутствовали: ${missing}`)
+      setNotice({ text: message.join(' · ') })
       files.clearSelection()
       files.refresh()
     } catch (error) {

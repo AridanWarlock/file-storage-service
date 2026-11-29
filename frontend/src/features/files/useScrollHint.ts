@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+type ScrollHint = 'more' | 'end' | null
+
 export function useScrollHint<T extends HTMLElement>(itemCount: number) {
   const viewport = useRef<T>(null)
-  const [hint, setHint] = useState<'more' | 'end' | null>(null)
+  const [hint, setHint] = useState<ScrollHint>(null)
   const [wide, setWide] = useState(false)
 
   const update = useCallback(() => {
     const element = viewport.current
     if (!element) return
     const distance = element.scrollHeight - element.clientHeight
-    setHint(distance <= 2 ? null : element.scrollTop < distance - 2 ? 'more' : 'end')
+    const edge = distance - 2
+    const nextHint = element.scrollTop < edge ? 'more' : 'end'
+    setHint(edge > 0 ? nextHint : null)
     setWide(element.scrollWidth > element.clientWidth + 2)
   }, [])
 

@@ -6,15 +6,25 @@ import type { PageSize } from './model'
 const pagePlural = new Intl.PluralRules('ru')
 const pageNames: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'страница', few: 'страницы' }
 
-export function Pagination({ current, total, disabled, onPage, pageSize, onPageSize, onInvalidPage }: {
-  current: number; total: number; disabled: boolean; onPage: (page: number) => void
-  pageSize: number; onPageSize: (size: PageSize) => void
+interface PaginationProps {
+  current: number
+  total: number
+  disabled: boolean
+  onPage: (page: number) => void
+  pageSize: number
+  onPageSize: (size: PageSize) => void
   onInvalidPage: (message: string) => void
-}) {
+}
+
+function pageNumbers(current: number, total: number): readonly (number | null)[] {
+  if (total <= 4) return Array.from({ length: Math.max(1, total) }, (_, index) => index + 1)
+  if (current <= 2) return [1, 2, null, total]
+  return [1, null, Math.min(current, total - 1), total]
+}
+
+export function Pagination({ current, total, disabled, onPage, pageSize, onPageSize, onInvalidPage }: Readonly<PaginationProps>) {
   const [target, setTarget] = useState('')
-  const numbers = total <= 4
-    ? Array.from({ length: Math.max(1, total) }, (_, index) => index + 1)
-    : current <= 2 ? [1, 2, null, total] : [1, null, Math.min(current, total - 1), total]
+  const numbers = pageNumbers(current, total)
   const pageCountMessage = `Всего ${total} ${pageNames[pagePlural.select(total)] ?? 'страниц'}`
 
   function openPage(page: number) {
@@ -25,7 +35,7 @@ export function Pagination({ current, total, disabled, onPage, pageSize, onPageS
   return (
     <div className="pagination-controls">
       <label className="page-size">
-        Файлов на странице
+        <span>Файлов на странице</span>
         <select value={pageSize} disabled={disabled} onChange={(event) => {
           const size = pageSizes.find((option) => option === Number(event.target.value))
           if (size !== undefined) {
@@ -57,7 +67,7 @@ export function Pagination({ current, total, disabled, onPage, pageSize, onPageS
         openPage(page)
       }}>
         <label>
-          К странице
+          <span>К странице</span>
           <input type="text" inputMode="numeric" enterKeyHint="go" value={target}
             aria-label="Номер страницы" title={`${pageCountMessage} · Перейти по Enter`}
             placeholder={total > 0 ? String(current) : '—'} disabled={total <= 1} readOnly={disabled}

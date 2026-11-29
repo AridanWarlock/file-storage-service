@@ -1,6 +1,6 @@
 export function errorMessage(error: unknown) {
-  if (error instanceof Error && !(error instanceof TypeError)) {
-    return error.message
+  if (error instanceof TypeError || !(error instanceof Error)) {
+    return 'Связь с сервером потеряна. Попробуйте ещё раз.'
   }
-  return 'Связь с сервером потеряна. Попробуйте ещё раз.'
+  return error.message
 }

@@ -9,4 +9,20 @@ export default defineConfig({
   languageOptions: {
     parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
   },
+  rules: {
+    'max-nested-callbacks': ['error', 4],
+    'no-nested-ternary': 'error',
+    'no-restricted-globals': ['error', { name: 'window', message: 'Use globalThis for browser globals.' }],
+    'no-restricted-syntax': [
+      'error',
+      { selector: 'TemplateLiteral TemplateLiteral', message: 'Extract the nested template literal.' },
+      { selector: 'JSXAttribute[name.name="role"][value.value="region"]', message: 'Use a named section.' },
+      { selector: 'JSXAttribute[name.name="role"][value.value="status"]', message: 'Use an output element.' },
+      {
+        selector: 'JSXOpeningElement[name.name=/^(article|div|section|span)$/] > JSXAttribute[name.name="tabIndex"]',
+        message: 'Keep tabIndex on interactive controls.',
+      },
+    ],
+    '@typescript-eslint/no-non-null-assertion': 'error',
+  },
 })

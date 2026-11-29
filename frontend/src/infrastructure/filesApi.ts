@@ -18,7 +18,8 @@ function requestError(body: unknown, trace: string | null) {
   const detail = 'detail' in fields && typeof fields.detail === 'string' ? fields.detail : ''
   const code = 'error' in fields && typeof fields.error === 'string' ? fields.error : ''
   const reason = detail || (Object.hasOwn(errors, code) ? errors[code] : code) || 'Сервер не сообщил причину.'
-  return new Error(`${reason}${trace ? ` Код запроса: ${trace}.` : ''}`)
+  const traceMessage = trace ? ` Код запроса: ${trace}.` : ''
+  return new Error(reason + traceMessage)
 }
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
@@ -28,7 +29,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     const trace = response.status >= 500 ? response.headers.get('X-Trace-ID') : null
     throw requestError(body, trace)
   }
-  return response.json() as Promise<T>
+  return await response.json() as T
 }
 
 export function listFiles(query: FileQuery, signal: AbortSignal) {
