@@ -31,14 +31,6 @@ func New(postgres Postgres, remover ContentRemover) Usecase {
 	return &usecase{postgres: postgres, remover: remover}
 }
 
-func (u *usecase) ScheduleDeletion(ctx context.Context, in Input) error {
-	if err := in.Validate(); err != nil {
-		return err
-	}
-	_, err := u.schedule(ctx, in.IDs)
-	return err
-}
-
 func (u *usecase) DeleteFiles(ctx context.Context, in Input) ([]Result, error) {
 	if err := in.Validate(); err != nil {
 		return nil, err

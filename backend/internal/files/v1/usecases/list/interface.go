@@ -21,6 +21,5 @@ type Output struct {
 }
 
 type Usecase interface {
-	ListAllFiles(ctx context.Context) ([]domain.FileMeta, error)
 	ListFiles(ctx context.Context, in Input) (Output, error)
 }

@@ -7,7 +7,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"os"
-	"time"
 
 	"filestorage/internal/domain"
 	"filestorage/pkg/errs"
@@ -22,7 +21,6 @@ type handler struct {
 	respond httpout.Responder
 	log     logger.Logger
 	cfg     Config
-	created bool
 }
 
 type response struct {
@@ -30,19 +28,6 @@ type response struct {
 	FileName string `json:"fileName"`
 	Status   string `json:"status"`
 	Error    string `json:"error,omitempty"`
-}
-
-type createdFile struct {
-	ID         int64     `json:"id"`
-	FileName   string    `json:"fileName"`
-	FileSize   int64     `json:"fileSize"`
-	UploadDate time.Time `json:"uploadDate"`
-	MIMEType   string    `json:"mimeType"`
-}
-
-func CreateRoute(usecase Usecase, respond httpout.Responder, log logger.Logger, cfg Config) httpsrv.Route {
-	h := handler{usecase: usecase, respond: respond, log: log, cfg: cfg, created: true}
-	return httpsrv.Route{Method: http.MethodPost, Path: "/files", Handler: h.uploadFiles}
 }
 
 func Route(usecase Usecase, respond httpout.Responder, log logger.Logger, cfg Config) httpsrv.Route {
@@ -90,22 +75,6 @@ func (h handler) uploadFiles(w http.ResponseWriter, r *http.Request) {
 		h.respond.Error(w, r, err)
 		return
 	}
-	if h.created && len(out.Files) > 0 {
-		created := make([]createdFile, 0, len(out.Files))
-		for _, result := range out.Files {
-			if result.State == domain.FileLoaded {
-				f := result.File
-				created = append(created, createdFile{
-					ID: f.ID(), FileName: f.OriginalName(), FileSize: f.Size(),
-					UploadDate: f.UploadedAt(), MIMEType: f.MIMEType(),
-				})
-			}
-		}
-		if len(created) == len(out.Files) {
-			h.respond.JSON(w, r, http.StatusCreated, created)
-			return
-		}
-	}
 	res := make([]response, len(out.Files))
 	for i, file := range out.Files {
 		res[i] = h.fileResponse(file)
@@ -114,17 +83,17 @@ func (h handler) uploadFiles(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h handler) fileResponse(file FileResult) response {
-	out := response{ID: file.File.ID(), FileName: file.Name, Status: string(file.State)}
+	out := response{ID: file.ID, FileName: file.Name, Status: string(file.State)}
 	if file.Err == nil {
 		return out
 	}
 	if file.State == domain.FileUploading {
-		h.log.Error().Err(file.Err).Int64("id", file.File.ID()).Msg("finish upload during recovery")
+		h.log.Error().Err(file.Err).Int64("id", file.ID).Msg("finish upload during recovery")
 		return out
 	}
 	out.Status = "failed"
 	out.Error = "upload_failed"
-	h.log.Error().Err(file.Err).Int64("id", file.File.ID()).Msg("upload file")
+	h.log.Error().Err(file.Err).Int64("id", file.ID).Msg("upload file")
 	return out
 }
 

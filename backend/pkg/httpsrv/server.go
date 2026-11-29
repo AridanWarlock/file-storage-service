@@ -38,7 +38,7 @@ func (r Route) Validate() error {
 	default:
 		return fmt.Errorf("invalid HTTP method %q", r.Method)
 	}
-	if r.Version != "" && !versionPattern.MatchString(r.Version) {
+	if !versionPattern.MatchString(r.Version) {
 		return fmt.Errorf("invalid API version %q", r.Version)
 	}
 	if !strings.HasPrefix(r.Path, "/") || strings.ContainsAny(r.Path, " ?#\r\n\t") {
@@ -76,11 +76,7 @@ func (s *Server) RegisterRoutes(routes ...Route) error {
 		}
 	}
 	for _, route := range routes {
-		prefix := "/api"
-		if route.Version != "" {
-			prefix += "/" + route.Version
-		}
-		s.mux.HandleFunc(fmt.Sprintf("%s %s%s", route.Method, prefix, route.Path), route.Handler)
+		s.mux.HandleFunc(fmt.Sprintf("%s /api/%s%s", route.Method, route.Version, route.Path), route.Handler)
 	}
 	return nil
 }

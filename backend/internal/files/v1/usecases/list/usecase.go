@@ -9,7 +9,6 @@ import (
 )
 
 type Postgres interface {
-	ListAllFileMeta(ctx context.Context) ([]domain.FileMeta, error)
 	ListFileMeta(ctx context.Context, query domain.FileQuery, page core.Page) ([]domain.FileMeta, int64, error)
 }
 
@@ -18,10 +17,6 @@ type usecase struct {
 }
 
 func New(postgres Postgres) Usecase { return &usecase{postgres: postgres} }
-
-func (u *usecase) ListAllFiles(ctx context.Context) ([]domain.FileMeta, error) {
-	return u.postgres.ListAllFileMeta(ctx)
-}
 
 func (u *usecase) ListFiles(ctx context.Context, in Input) (Output, error) {
 	if err := in.Query.Validate(); err != nil {

@@ -117,63 +117,6 @@ func (_c *MockUsecase_DeleteFiles_Call) RunAndReturn(run func(ctx context.Contex
 	return _c
 }
 
-// ScheduleDeletion provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) ScheduleDeletion(ctx context.Context, in Input) error {
-	ret := _mock.Called(ctx, in)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ScheduleDeletion")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, Input) error); ok {
-		r0 = returnFunc(ctx, in)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// MockUsecase_ScheduleDeletion_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ScheduleDeletion'
-type MockUsecase_ScheduleDeletion_Call struct {
-	*mock.Call
-}
-
-// ScheduleDeletion is a helper method to define mock.On call
-//   - ctx context.Context
-//   - in Input
-func (_e *MockUsecase_Expecter) ScheduleDeletion(ctx any, in any) *MockUsecase_ScheduleDeletion_Call {
-	return &MockUsecase_ScheduleDeletion_Call{Call: _e.mock.On("ScheduleDeletion", ctx, in)}
-}
-
-func (_c *MockUsecase_ScheduleDeletion_Call) Run(run func(ctx context.Context, in Input)) *MockUsecase_ScheduleDeletion_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 Input
-		if args[1] != nil {
-			arg1 = args[1].(Input)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockUsecase_ScheduleDeletion_Call) Return(err error) *MockUsecase_ScheduleDeletion_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *MockUsecase_ScheduleDeletion_Call) RunAndReturn(run func(ctx context.Context, in Input) error) *MockUsecase_ScheduleDeletion_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // NewMockPostgres creates a new instance of MockPostgres. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockPostgres(t interface {

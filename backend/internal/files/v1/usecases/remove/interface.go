@@ -6,8 +6,6 @@ import (
 	"filestorage/pkg/validate"
 )
 
-const MaxIDs = 100
-
 type Input struct {
 	IDs []int64 `validate:"min=1,max=100,dive,gt=0"`
 }
@@ -20,6 +18,5 @@ type Result struct {
 }
 
 type Usecase interface {
-	ScheduleDeletion(ctx context.Context, in Input) error
 	DeleteFiles(ctx context.Context, in Input) ([]Result, error)
 }

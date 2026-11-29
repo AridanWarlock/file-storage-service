@@ -14,14 +14,6 @@ import (
 	"filestorage/pkg/sliceutils"
 )
 
-func (r *Repository) ListAllFileMeta(ctx context.Context) ([]domain.FileMeta, error) {
-	rows, err := r.queries.ListAllFileMeta(ctx, string(domain.FileLoaded))
-	if err != nil {
-		return nil, fmt.Errorf("list all file metadata: %w", poolx.Translate(err))
-	}
-	return sliceutils.Map(rows, toFileMeta), nil
-}
-
 func (r *Repository) ListFileMeta(ctx context.Context, query domain.FileQuery, page core.Page) ([]domain.FileMeta, int64, error) {
 	filter := queries.CountFileMetaParams{
 		State:        string(domain.FileLoaded),

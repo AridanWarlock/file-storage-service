@@ -77,23 +77,13 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 		httpmw.Recover(log, respond),
 	)
 	server := httpsrv.NewServer(cfg.HTTP, middleware, log)
-	listFiles := list.New(repository)
-	uploadFiles := upload.New(repository, storage, cfg.Upload)
-	downloadV1 := download.Route(download.New(repository, storage), respond, log)
-	downloadRoute := downloadV1
-	downloadRoute.Version = ""
 	removeContent := removecontent.New(repository, storage)
-	deleteFiles := remove.New(repository, removeContent)
 
 	if err := server.RegisterRoutes(
-		list.AllRoute(listFiles, respond),
-		list.Route(listFiles, respond),
-		upload.CreateRoute(uploadFiles, respond, log, cfg.Upload),
-		upload.Route(uploadFiles, respond, log, cfg.Upload),
-		downloadRoute,
-		downloadV1,
-		remove.Route(deleteFiles, respond),
-		remove.VersionedRoute(deleteFiles, respond),
+		list.Route(list.New(repository), respond),
+		upload.Route(upload.New(repository, storage, cfg.Upload), respond, log, cfg.Upload),
+		download.Route(download.New(repository, storage), respond, log),
+		remove.Route(remove.New(repository, removeContent), respond),
 	); err != nil {
 		return fmt.Errorf("register HTTP routes: %w", err)
 	}

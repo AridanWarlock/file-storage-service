@@ -7,12 +7,6 @@ WHERE state = sqlc.arg(state)
   AND (sqlc.narg(uploaded_from)::timestamptz IS NULL OR upload_date >= sqlc.narg(uploaded_from))
   AND (sqlc.narg(uploaded_to)::timestamptz IS NULL OR upload_date < sqlc.narg(uploaded_to));
 
--- name: ListAllFileMeta :many
-SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
-FROM file_metadata
-WHERE state = $1
-ORDER BY upload_date DESC, id DESC;
-
 -- name: ListFileMeta :many
 SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
 FROM file_metadata

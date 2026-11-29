@@ -142,41 +142,6 @@ func (q *Queries) GetFileMetaByStorageID(ctx context.Context, storageID uuid.UUI
 	return i, err
 }
 
-const listAllFileMeta = `-- name: ListAllFileMeta :many
-SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
-FROM file_metadata
-WHERE state = $1
-ORDER BY upload_date DESC, id DESC
-`
-
-func (q *Queries) ListAllFileMeta(ctx context.Context, state string) ([]FileMetadatum, error) {
-	rows, err := q.db.Query(ctx, listAllFileMeta, state)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []FileMetadatum{}
-	for rows.Next() {
-		var i FileMetadatum
-		if err := rows.Scan(
-			&i.ID,
-			&i.OriginalFileName,
-			&i.StoredFileName,
-			&i.FileSize,
-			&i.MimeType,
-			&i.UploadDate,
-			&i.State,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listFileMeta = `-- name: ListFileMeta :many
 SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
 FROM file_metadata
