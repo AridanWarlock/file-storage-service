@@ -36,3 +36,21 @@ func TestPostgresPasswordSources(t *testing.T) {
 	_, err = parse(map[string]string{"POSTGRES_PASSWORD_FILE": path + ".missing"})
 	require.ErrorContains(t, err, "read secret file")
 }
+
+func TestPostgresReadsDatabaseAndUserFromSecrets(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	database := filepath.Join(dir, "database")
+	user := filepath.Join(dir, "user")
+	require.NoError(t, os.WriteFile(database, []byte("test_database\n"), 0o600))
+	require.NoError(t, os.WriteFile(user, []byte("test_user\n"), 0o600))
+
+	cfg, err := parse(map[string]string{
+		"POSTGRES_DB_FILE":   database,
+		"POSTGRES_USER_FILE": user,
+		"POSTGRES_PASSWORD":  "test-password",
+	})
+	require.NoError(t, err)
+	require.Equal(t, secret.Secret("test_database"), cfg.Postgres.Database)
+	require.Equal(t, secret.Secret("test_user"), cfg.Postgres.User)
+}

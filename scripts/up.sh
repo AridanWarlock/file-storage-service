@@ -6,9 +6,13 @@ settings=$(docker compose config --environment)
 value() { printf '%s\n' "$settings" | sed -n "s/^$1=//p"; }
 
 uploads=$(value UPLOADS_HOST_DIR)
-secret=$(value POSTGRES_PASSWORD_FILE)
+db_file=$(value POSTGRES_DB_FILE)
+user_file=$(value POSTGRES_USER_FILE)
+password_file=$(value POSTGRES_PASSWORD_FILE)
 uploads=${uploads:-./uploads}
-secret=${secret:-./secrets/postgres_password}
+db_file=${db_file:-./secrets/postgres_db}
+user_file=${user_file:-./secrets/postgres_user}
+password_file=${password_file:-./secrets/postgres_password}
 
 host_uid=$(id -u)
 run_user=$(value FSS_USER)
@@ -31,16 +35,28 @@ if [ ! -d "$uploads" ]; then
     fi
 fi
 
-if [ ! -e "$secret" ]; then
-    mkdir -p "$(dirname "$secret")"
+write_secret() {
+    secret_path=$1
+    secret_content=$2
+    [ ! -e "$secret_path" ] || return 0
+    mkdir -p "$(dirname "$secret_path")"
+    (set -C; printf '%s\n' "$secret_content" > "$secret_path")
+    if [ "$host_uid" = 0 ]; then
+        chown "$run_user" "$secret_path"
+    fi
+}
+
+database=$(value POSTGRES_DB)
+username=$(value POSTGRES_USER)
+write_secret "$db_file" "${database:-file_storage}"
+write_secret "$user_file" "${username:-file_storage}"
+
+if [ ! -e "$password_file" ]; then
     password=${POSTGRES_PASSWORD:-$(value POSTGRES_PASSWORD)}
     if [ -z "$password" ]; then
         password=$(openssl rand -hex 32)
     fi
-    (set -C; printf '%s\n' "$password" > "$secret")
-    if [ "$host_uid" = 0 ]; then
-        chown "$run_user" "$secret"
-    fi
+    write_secret "$password_file" "$password"
 fi
 
 docker compose up --build --wait
