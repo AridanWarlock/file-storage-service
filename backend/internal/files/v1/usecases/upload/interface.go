@@ -2,11 +2,9 @@ package upload
 
 import (
 	"context"
-	"fmt"
 	"io"
 
 	"filestorage/internal/domain"
-	"filestorage/pkg/errs"
 	"filestorage/pkg/validate"
 )
 
@@ -20,19 +18,8 @@ type Input struct {
 	Files []Part `validate:"required,min=1,dive"`
 }
 
-func (in Input) Validate(cfg Config) error {
-	if len(in.Files) > cfg.MaxFiles {
-		return fmt.Errorf("%w: too many files", errs.InvalidInput)
-	}
-	if err := validate.CheckStruct(in); err != nil {
-		return err
-	}
-	for i, part := range in.Files {
-		if part.Size > cfg.MaxFileBytes {
-			return fmt.Errorf("%w: file %d exceeds the size limit", errs.InvalidInput, i+1)
-		}
-	}
-	return nil
+func (in Input) Validate() error {
+	return validate.CheckStruct(in)
 }
 
 type FileResult struct {

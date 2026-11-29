@@ -16,10 +16,11 @@ const (
 	FileSortUploadDate FileSort = "uploadDate"
 	FileSortName       FileSort = "fileName"
 	FileSortSize       FileSort = "fileSize"
+	FileSortMIMEType   FileSort = "mimeType"
 )
 
 type FileQuery struct {
-	Sort   FileSort   `validate:"oneof=uploadDate fileName fileSize"`
+	Sort   FileSort   `validate:"oneof=uploadDate fileName fileSize mimeType"`
 	Order  core.Order `validate:"oneof=asc desc"`
 	Filter FileQueryFilter
 }

@@ -1,0 +1,47 @@
+html:has(dialog[open]), body:has(dialog[open]) { overflow: hidden; }
+.upload-trigger { margin: 0 0 0 auto; display: inline-flex; align-items: center; gap: .4rem; }
+.upload-trigger, .upload-actions button[type="submit"] {
+  --pico-primary-background: var(--accent);
+  --pico-primary-border: var(--accent);
+  --pico-primary-hover-background: #1c468f;
+  --pico-primary-hover-border: var(--pico-primary-hover-background);
+}
+dialog:has(.upload-dialog) { overscroll-behavior: contain; padding: .75rem; }
+dialog:has(.upload-dialog)::backdrop { background: #14244499; backdrop-filter: blur(4px); }
+.upload-dialog {
+  width: min(43rem, calc(100vw - 1.5rem)); max-width: none; max-height: calc(100dvh - 1.5rem);
+  overflow: auto; overscroll-behavior: contain; padding: 0; margin: 0;
+  border-radius: 1rem; box-shadow: 0 22px 70px #15213f49; background: #fff;
+}
+.upload-dialog header, .upload-actions { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin: 0; }
+.upload-dialog header { padding: 1.05rem 1.15rem; background: linear-gradient(110deg, #eef4ff, #f8faff); border-bottom: 1px solid var(--line); }
+.dialog-title { display: flex; align-items: center; gap: .75rem; }
+.dialog-icon { display: grid; place-items: center; width: 2.8rem; height: 2.8rem; border-radius: .75rem; color: var(--accent); background: #dce9ff; }
+.upload-dialog h2 { margin: 0; font-size: 1.28rem; }
+.upload-count { margin: .2rem 0 0; font-size: .85rem; color: var(--muted); }
+.upload-count strong { padding: .08rem .45rem; border-radius: 1rem; color: var(--accent); background: #e0ebff; }
+.upload-dialog button { margin: 0; }
+.upload-actions { position: relative; padding: .85rem 1.15rem; }
+.upload-buttons { display: flex; flex-wrap: wrap; gap: .6rem; width: 100%; }
+.upload-buttons[data-sending="true"] { visibility: hidden; }
+.upload-actions button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; flex: 1 1 10rem; min-height: 2.55rem; }
+.upload-progress { position: absolute; inset: 0 1.15rem; display: grid; align-content: center; }
+.upload-progress label { display: flex; justify-content: space-between; gap: .4rem; font-size: .85rem; }
+.upload-progress label span { font-variant-numeric: tabular-nums; }
+.upload-progress progress { display: block; margin: 0; }
+.staging { padding: .65rem 1.15rem 0; border-bottom: 1px solid var(--line); }
+.staged-files {
+  max-height: min(42dvh, 22rem); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  margin: 0; padding: 0 .4rem 0 0;
+}
+.staged-files li {
+  list-style: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center; gap: .6rem; min-height: 2.7rem; margin: 0; padding: .35rem .4rem; border-bottom: 1px solid var(--line);
+}
+.staged-files li > svg { color: var(--accent); }
+.staged-files li:last-child { border-bottom: 0; }
+.scroll-hint {
+  display: flex; align-items: center; justify-content: center; gap: .4rem;
+  margin: .25rem 0; padding: .3rem; border-radius: .45rem; color: var(--accent); font-size: .85rem; background: #edf3ff;
+}
+@media (prefers-reduced-motion: no-preference) { dialog[open] .upload-dialog { animation: appear .18s ease-out both; } }

@@ -23,7 +23,7 @@ type Querier interface {
 	ListFileMeta(ctx context.Context, arg ListFileMetaParams) ([]FileMetadatum, error)
 	LockFileJob(ctx context.Context, arg LockFileJobParams) (uuid.UUID, error)
 	MarkFileLoaded(ctx context.Context, arg MarkFileLoadedParams) (int64, error)
-	MarkFilesToDelete(ctx context.Context, arg MarkFilesToDeleteParams) ([]uuid.UUID, error)
+	ScheduleFileRemovals(ctx context.Context, arg ScheduleFileRemovalsParams) ([]int64, error)
 }
 
 var _ Querier = (*Queries)(nil)

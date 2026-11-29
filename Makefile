@@ -11,7 +11,10 @@ SQLC_VERSION := v1.31.1
 GOOSE_TAGS := no_clickhouse no_mssql no_mysql no_sqlite3 no_vertica no_ydb
 GCI_SECTIONS := -s standard -s default -s 'prefix($(MODULE))'
 
-.PHONY: tools fmt fmt-check lint test test-race check mocks sqlc migrate
+.PHONY: up tools fmt fmt-check lint test test-race check mocks sqlc migrate
+
+up:
+	sh scripts/up.sh
 
 tools:
 	@mkdir -p "$(BIN)"

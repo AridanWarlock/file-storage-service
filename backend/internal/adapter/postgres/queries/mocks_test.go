@@ -1085,27 +1085,27 @@ func (_c *MockQuerier_MarkFileLoaded_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
-// MarkFilesToDelete provides a mock function for the type MockQuerier
-func (_mock *MockQuerier) MarkFilesToDelete(ctx context.Context, arg MarkFilesToDeleteParams) ([]uuid.UUID, error) {
+// ScheduleFileRemovals provides a mock function for the type MockQuerier
+func (_mock *MockQuerier) ScheduleFileRemovals(ctx context.Context, arg ScheduleFileRemovalsParams) ([]int64, error) {
 	ret := _mock.Called(ctx, arg)
 
 	if len(ret) == 0 {
-		panic("no return value specified for MarkFilesToDelete")
+		panic("no return value specified for ScheduleFileRemovals")
 	}
 
-	var r0 []uuid.UUID
+	var r0 []int64
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, MarkFilesToDeleteParams) ([]uuid.UUID, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ScheduleFileRemovalsParams) ([]int64, error)); ok {
 		return returnFunc(ctx, arg)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, MarkFilesToDeleteParams) []uuid.UUID); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ScheduleFileRemovalsParams) []int64); ok {
 		r0 = returnFunc(ctx, arg)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]uuid.UUID)
+			r0 = ret.Get(0).([]int64)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, MarkFilesToDeleteParams) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, ScheduleFileRemovalsParams) error); ok {
 		r1 = returnFunc(ctx, arg)
 	} else {
 		r1 = ret.Error(1)
@@ -1113,27 +1113,27 @@ func (_mock *MockQuerier) MarkFilesToDelete(ctx context.Context, arg MarkFilesTo
 	return r0, r1
 }
 
-// MockQuerier_MarkFilesToDelete_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'MarkFilesToDelete'
-type MockQuerier_MarkFilesToDelete_Call struct {
+// MockQuerier_ScheduleFileRemovals_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ScheduleFileRemovals'
+type MockQuerier_ScheduleFileRemovals_Call struct {
 	*mock.Call
 }
 
-// MarkFilesToDelete is a helper method to define mock.On call
+// ScheduleFileRemovals is a helper method to define mock.On call
 //   - ctx context.Context
-//   - arg MarkFilesToDeleteParams
-func (_e *MockQuerier_Expecter) MarkFilesToDelete(ctx any, arg any) *MockQuerier_MarkFilesToDelete_Call {
-	return &MockQuerier_MarkFilesToDelete_Call{Call: _e.mock.On("MarkFilesToDelete", ctx, arg)}
+//   - arg ScheduleFileRemovalsParams
+func (_e *MockQuerier_Expecter) ScheduleFileRemovals(ctx any, arg any) *MockQuerier_ScheduleFileRemovals_Call {
+	return &MockQuerier_ScheduleFileRemovals_Call{Call: _e.mock.On("ScheduleFileRemovals", ctx, arg)}
 }
 
-func (_c *MockQuerier_MarkFilesToDelete_Call) Run(run func(ctx context.Context, arg MarkFilesToDeleteParams)) *MockQuerier_MarkFilesToDelete_Call {
+func (_c *MockQuerier_ScheduleFileRemovals_Call) Run(run func(ctx context.Context, arg ScheduleFileRemovalsParams)) *MockQuerier_ScheduleFileRemovals_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 MarkFilesToDeleteParams
+		var arg1 ScheduleFileRemovalsParams
 		if args[1] != nil {
-			arg1 = args[1].(MarkFilesToDeleteParams)
+			arg1 = args[1].(ScheduleFileRemovalsParams)
 		}
 		run(
 			arg0,
@@ -1143,12 +1143,12 @@ func (_c *MockQuerier_MarkFilesToDelete_Call) Run(run func(ctx context.Context, 
 	return _c
 }
 
-func (_c *MockQuerier_MarkFilesToDelete_Call) Return(uUIDs []uuid.UUID, err error) *MockQuerier_MarkFilesToDelete_Call {
-	_c.Call.Return(uUIDs, err)
+func (_c *MockQuerier_ScheduleFileRemovals_Call) Return(int64s []int64, err error) *MockQuerier_ScheduleFileRemovals_Call {
+	_c.Call.Return(int64s, err)
 	return _c
 }
 
-func (_c *MockQuerier_MarkFilesToDelete_Call) RunAndReturn(run func(ctx context.Context, arg MarkFilesToDeleteParams) ([]uuid.UUID, error)) *MockQuerier_MarkFilesToDelete_Call {
+func (_c *MockQuerier_ScheduleFileRemovals_Call) RunAndReturn(run func(ctx context.Context, arg ScheduleFileRemovalsParams) ([]int64, error)) *MockQuerier_ScheduleFileRemovals_Call {
 	_c.Call.Return(run)
 	return _c
 }

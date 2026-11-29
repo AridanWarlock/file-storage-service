@@ -77,9 +77,11 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 		httpmw.Recover(log, respond),
 	)
 	server := httpsrv.NewServer(cfg.HTTP, middleware, log)
+	removeContent := removecontent.New(repository, storage)
+
 	if err := server.RegisterRoutes(
 		list.Route(list.New(repository), respond),
-		upload.Route(upload.New(repository, storage, cfg.Upload), respond, log, cfg.Upload),
+		upload.Route(upload.New(repository, storage), respond, log, cfg.Upload),
 		download.Route(download.New(repository, storage), respond, log),
 		remove.Route(remove.New(repository), respond),
 	); err != nil {
@@ -87,7 +89,6 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 	}
 
 	recoverUpload := recoverupload.New(repository, storage)
-	removeContent := removecontent.New(repository, storage)
 	worker := maintenance.NewWorker(repository, recoverUpload, removeContent, log)
 	return lifecycle.Run(ctx, server.Run, worker.Run)
 }

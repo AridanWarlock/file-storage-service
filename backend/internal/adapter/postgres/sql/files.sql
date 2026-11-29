@@ -22,6 +22,8 @@ ORDER BY
   CASE WHEN sqlc.arg(sort_by) = 'fileName' AND sqlc.arg(sort_order) = 'desc' THEN original_file_name END DESC,
   CASE WHEN sqlc.arg(sort_by) = 'fileSize' AND sqlc.arg(sort_order) = 'asc' THEN file_size END ASC,
   CASE WHEN sqlc.arg(sort_by) = 'fileSize' AND sqlc.arg(sort_order) = 'desc' THEN file_size END DESC,
+  CASE WHEN sqlc.arg(sort_by) = 'mimeType' AND sqlc.arg(sort_order) = 'asc' THEN mime_type END ASC,
+  CASE WHEN sqlc.arg(sort_by) = 'mimeType' AND sqlc.arg(sort_order) = 'desc' THEN mime_type END DESC,
   CASE WHEN sqlc.arg(sort_order) = 'asc' THEN id END ASC,
   CASE WHEN sqlc.arg(sort_order) = 'desc' THEN id END DESC
 LIMIT sqlc.arg(page_limit)::bigint OFFSET sqlc.arg(page_offset)::bigint;
@@ -41,11 +43,20 @@ INSERT INTO file_metadata (original_file_name, stored_file_name, file_size, mime
 VALUES ($1, $2, $3, $4, $5, $6)
 RETURNING id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state;
 
--- name: MarkFilesToDelete :many
-UPDATE file_metadata
-SET state = sqlc.arg(next_state)
-WHERE id = ANY(sqlc.arg(ids)::bigint[]) AND state = sqlc.arg(current_state)
-RETURNING stored_file_name;
+-- name: ScheduleFileRemovals :many
+WITH marked AS (
+    UPDATE file_metadata
+    SET state = sqlc.arg(next_state)
+    WHERE id = ANY(sqlc.arg(ids)::bigint[]) AND state = sqlc.arg(current_state)
+    RETURNING id, stored_file_name
+), jobs AS (
+    INSERT INTO file_jobs (storage_id, operation, available_at)
+    SELECT stored_file_name, sqlc.arg(operation), now()
+    FROM marked
+    RETURNING storage_id
+)
+SELECT marked.id
+FROM marked JOIN jobs ON jobs.storage_id = marked.stored_file_name;
 
 -- name: MarkFileLoaded :execrows
 UPDATE file_metadata

@@ -1,17 +1,24 @@
 x-postgres-env: &postgres-env
-  POSTGRES_DB: ${POSTGRES_DB:-file_storage}
-  POSTGRES_USER: ${POSTGRES_USER:-file_storage}
+  POSTGRES_DB_FILE: /run/secrets/postgres_db
+  POSTGRES_USER_FILE: /run/secrets/postgres_user
   POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+
+x-postgres-secrets: &postgres-secrets [postgres_db, postgres_user, postgres_password]
+
+x-upload-env: &upload-env
+  UPLOAD_MAX_FILES: ${UPLOAD_MAX_FILES:-20}
+  UPLOAD_MAX_FILE_BYTES: ${UPLOAD_MAX_FILE_BYTES:-268435456}
+  UPLOAD_MAX_BODY_BYTES: ${UPLOAD_MAX_BODY_BYTES:-1073741824}
 
 services:
   db:
     image: postgres:17-alpine
     environment: *postgres-env
-    secrets: [postgres_password]
+    secrets: *postgres-secrets
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      test: ["CMD-SHELL", 'pg_isready -U "$$(cat "$$POSTGRES_USER_FILE")" -d "$$(cat "$$POSTGRES_DB_FILE")"']
       interval: 2s
       timeout: 3s
       retries: 15
@@ -24,18 +31,19 @@ services:
         FROM alpine:3.23
         COPY --from=goose /usr/local/bin/goose /usr/local/bin/goose
         USER 65532:65532
+    user: "${FSS_USER:-65532:65532}"
     entrypoint:
       - /bin/sh
       - -ec
       - |
+        PGDATABASE="$$(cat /run/secrets/postgres_db)"
+        PGUSER="$$(cat /run/secrets/postgres_user)"
         PGPASSWORD="$$(cat /run/secrets/postgres_password)"
-        export PGPASSWORD
+        export PGDATABASE PGUSER PGPASSWORD
         exec /usr/local/bin/goose -dir /migrations up
-    secrets: [postgres_password]
+    secrets: *postgres-secrets
     environment:
       PGHOST: db
-      PGDATABASE: ${POSTGRES_DB:-file_storage}
-      PGUSER: ${POSTGRES_USER:-file_storage}
       GOOSE_DRIVER: postgres
       GOOSE_DBSTRING: sslmode=disable
     volumes:
@@ -48,8 +56,9 @@ services:
     build:
       context: backend
       dockerfile: cmd/Dockerfile
+    user: "${FSS_USER:-65532:65532}"
     environment:
-      <<: *postgres-env
+      <<: [*postgres-env, *upload-env]
       POSTGRES_HOST: db
       POSTGRES_SSLMODE: disable
       HTTP_ADDRESS: ":8080"
@@ -59,12 +68,9 @@ services:
       TMPDIR: /app/uploads
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-json}
-      UPLOAD_MAX_FILES: ${UPLOAD_MAX_FILES:-20}
-      UPLOAD_MAX_FILE_BYTES: ${UPLOAD_MAX_FILE_BYTES:-268435456}
-      UPLOAD_MAX_BODY_BYTES: ${UPLOAD_MAX_BODY_BYTES:-1073741824}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
-    secrets: [postgres_password]
+    secrets: *postgres-secrets
     read_only: true
     cap_drop: [ALL]
     security_opt:
@@ -82,7 +88,22 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  frontend:
+    build:
+      context: frontend
+      args: *upload-env
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:8080"
+    depends_on:
+      app:
+        condition: service_started
+        restart: true
+
 secrets:
+  postgres_db:
+    file: ${POSTGRES_DB_FILE:-./secrets/postgres_db}
+  postgres_user:
+    file: ${POSTGRES_USER_FILE:-./secrets/postgres_user}
   postgres_password:
     file: ${POSTGRES_PASSWORD_FILE:-./secrets/postgres_password}
 

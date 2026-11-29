@@ -40,11 +40,10 @@ type Storage interface {
 type usecase struct {
 	postgres Postgres
 	storage  Storage
-	cfg      Config
 }
 
-func New(postgres Postgres, storage Storage, cfg Config) Usecase {
-	return &usecase{postgres: postgres, storage: storage, cfg: cfg}
+func New(postgres Postgres, storage Storage) Usecase {
+	return &usecase{postgres: postgres, storage: storage}
 }
 
 type preparedFile struct {
@@ -53,7 +52,7 @@ type preparedFile struct {
 }
 
 func (u *usecase) UploadFiles(ctx context.Context, in Input) (Output, error) {
-	if err := in.Validate(u.cfg); err != nil {
+	if err := in.Validate(); err != nil {
 		return Output{}, err
 	}
 	files, err := prepareFiles(ctx, in.Files)
@@ -79,6 +78,9 @@ func prepareFiles(ctx context.Context, parts []Part) ([]preparedFile, error) {
 		}
 		reader := bufio.NewReader(part.Content)
 		meta, err := prepareMeta(strings.TrimSpace(part.Name), part.Size, reader)
+		if errors.Is(err, errs.InvalidInput) {
+			return nil, &domain.InvalidFileError{Number: i + 1, Name: part.Name, Cause: err}
+		}
 		if err != nil {
 			return nil, fmt.Errorf("prepare file %d: %w", i+1, err)
 		}

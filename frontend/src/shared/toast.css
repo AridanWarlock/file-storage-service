@@ -1,0 +1,9 @@
+.toast {
+  position: fixed; z-index: 10; right: .9rem; bottom: .9rem; width: min(24rem, calc(100vw - 1.8rem));
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .55rem;
+  background: #fff; border: 1px solid var(--line); border-left: 3px solid #26745b;
+  border-radius: .5rem; padding: .55rem .65rem; box-shadow: 0 5px 22px #273a5926; overflow-wrap: anywhere;
+}
+.toast.error { color: #982238; border-left-color: #a4233c; }
+.toast button { margin: 0; }
+@media (prefers-reduced-motion: no-preference) { .toast { animation: appear .16s ease-out both; } }

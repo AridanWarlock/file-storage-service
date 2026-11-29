@@ -1,10 +1,7 @@
 package remove
 
 import (
-	"fmt"
 	"net/http"
-	"net/url"
-	"strings"
 
 	"filestorage/pkg/errs"
 	"filestorage/pkg/httpin"
@@ -17,45 +14,50 @@ type handler struct {
 	respond httpout.Responder
 }
 
+type request struct {
+	IDs []int64 `json:"ids"`
+}
+
+type response struct {
+	ID      int64  `json:"id"`
+	Deleted bool   `json:"deleted"`
+	Error   string `json:"error,omitempty"`
+}
+
 func Route(usecase Usecase, respond httpout.Responder) httpsrv.Route {
 	h := handler{usecase: usecase, respond: respond}
 	return httpsrv.Route{Method: http.MethodDelete, Version: "v1", Path: "/files", Handler: h.deleteFiles}
 }
 
 func (h handler) deleteFiles(w http.ResponseWriter, r *http.Request) {
-	in, err := parseIDs(r.URL.RawQuery)
+	if r.URL.RawQuery != "" {
+		h.respond.Error(w, r, errs.InvalidInput)
+		return
+	}
+
+	const maxBody = 4 << 10 // 4 KiB
+	var req request
+	if err := httpin.DecodeJSON(w, r, &req, maxBody); err != nil {
+		h.respond.Error(w, r, err)
+		return
+	}
+	ids, err := h.usecase.DeleteFiles(r.Context(), Input{IDs: req.IDs})
 	if err != nil {
 		h.respond.Error(w, r, err)
 		return
 	}
-	if r.ContentLength != 0 {
-		h.respond.Error(w, r, fmt.Errorf("%w: send file IDs in the query", errs.InvalidInput))
-		return
-	}
-	if err := h.usecase.DeleteFiles(r.Context(), in); err != nil {
-		h.respond.Error(w, r, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
-}
 
-func parseIDs(raw string) (Input, error) {
-	query, err := url.ParseQuery(raw)
-	values := query["ids"]
-	if err != nil || len(query) != 1 || len(values) != 1 {
-		return Input{}, fmt.Errorf("%w: expected an ids query parameter", errs.InvalidInput)
+	scheduled := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		scheduled[id] = true
 	}
-	parts := strings.SplitN(values[0], ",", MaxIDs+1)
-	if len(parts) > MaxIDs {
-		return Input{}, fmt.Errorf("%w: too many file IDs", errs.InvalidInput)
-	}
-	ids := make([]int64, len(parts))
-	for i, part := range parts {
-		id, err := httpin.Int64(part)
-		if err != nil {
-			return Input{}, err
+	body := make([]response, 0, len(req.IDs))
+	for _, id := range req.IDs {
+		result := response{ID: id, Deleted: scheduled[id]}
+		if !result.Deleted {
+			result.Error = "not_found"
 		}
-		ids[i] = id
+		body = append(body, result)
 	}
-	return Input{IDs: ids}, nil
+	h.respond.JSON(w, r, http.StatusOK, body)
 }
