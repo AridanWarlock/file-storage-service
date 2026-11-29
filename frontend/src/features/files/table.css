@@ -29,12 +29,16 @@
 .actions button { display: inline-flex; gap: .35rem; align-items: center; white-space: nowrap; width: auto; }
 .download-selected { padding-inline: .55rem; }
 .pagination-controls { flex-wrap: wrap; max-width: 100%; gap: .55rem; }
-.pagination { display: flex; align-items: center; gap: .25rem; }
-.pagination :is(.page-button, .page-gap) { min-width: 2rem; text-align: center; font-variant-numeric: tabular-nums; }
+.pagination { display: grid; grid-template-columns: repeat(6, 2.15rem); align-items: center; gap: .25rem; }
+.pagination .page-next { grid-column: -2; }
+.pagination :is(.page-button, .page-gap) { text-align: center; font-variant-numeric: tabular-nums; }
+.pagination .page-button {
+  display: block; min-width: 0; padding-inline: .15rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 .page-gap { color: var(--muted); }
 .page-strip > small { min-width: 8rem; font-variant-numeric: tabular-nums; }
 .page-size, .page-jump label { font-size: .84rem; color: var(--muted); white-space: nowrap; }
-.page-size select { width: auto; min-width: 4rem; }
+.page-size select { width: 4.1rem; }
 .page-jump { margin: 0; }
 .page-jump input { width: 3.5rem; min-width: 0; text-align: center; padding-inline: .25rem; }
 .page-button, .sort-button {

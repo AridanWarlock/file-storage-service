@@ -37,13 +37,14 @@ export function Pagination({ current, total, disabled, onPage, pageSize, onPageS
         </select>
       </label>
       <nav className="pagination" aria-label="Страницы списка">
-        <button className="icon-button" aria-label="Предыдущая страница" disabled={disabled || current <= 1} onClick={() => openPage(current - 1)}><ChevronLeft /></button>
+        <button className="icon-button" aria-label="Предыдущая страница" disabled={disabled || current <= 1 || total <= 1} onClick={() => openPage(current - 1)}><ChevronLeft /></button>
         {numbers.map((page) => page === null
           ? <span className="page-gap" key="gap" aria-hidden="true">…</span>
           : <button key={page} className="page-button" aria-current={total > 0 && page === current ? 'page' : undefined}
-              aria-label={`Страница ${page}`} disabled={disabled || page === current} onClick={() => openPage(page)}>{page}</button>
+              aria-label={`Страница ${page}`} title={`Страница ${page}`} disabled={disabled || page === current || page > total}
+              onClick={() => openPage(page)}>{page}</button>
         )}
-        <button className="icon-button" aria-label="Следующая страница" disabled={disabled || current >= total} onClick={() => openPage(current + 1)}><ChevronRight /></button>
+        <button className="icon-button page-next" aria-label="Следующая страница" disabled={disabled || current >= total} onClick={() => openPage(current + 1)}><ChevronRight /></button>
       </nav>
       <form className="page-jump" noValidate onSubmit={(event) => {
         event.preventDefault()
