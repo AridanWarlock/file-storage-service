@@ -11,8 +11,11 @@ const errors: Record<string, string> = {
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, options)
   if (!response.ok) {
-    const body: { error?: string; detail?: string } | null = await response.json().catch(() => null)
-    const reason = body?.detail || errors[body?.error ?? ''] || body?.error || 'Сервер не сообщил причину.'
+    const body: unknown = await response.json().catch(() => null)
+    const fields = typeof body === 'object' && body !== null ? body : {}
+    const detail = 'detail' in fields && typeof fields.detail === 'string' ? fields.detail : ''
+    const code = 'error' in fields && typeof fields.error === 'string' ? fields.error : ''
+    const reason = detail || errors[code] || code || 'Сервер не сообщил причину.'
     const trace = response.status >= 500 ? response.headers.get('X-Trace-ID') : null
     throw new Error(`${reason}${trace ? ` Код запроса: ${trace}.` : ''}`)
   }

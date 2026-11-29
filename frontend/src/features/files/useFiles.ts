@@ -4,7 +4,7 @@ import type { FilePage, FileQuery, FilesGateway, PageSize, SortField } from './m
 
 const defaultPageSize = 10
 
-export function useFiles(listFiles: FilesGateway['list']) {
+export function useFiles(listFiles: FilesGateway['list'], onError: (message: string) => void) {
   const [query, setQuery] = useState<FileQuery>({
     name: '', sort: 'uploadDate', order: 'desc', limit: defaultPageSize, offset: 0,
   })
@@ -28,11 +28,13 @@ export function useFiles(listFiles: FilesGateway['list']) {
       setLoading(false)
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return
-      setError(errorMessage(error))
+      const message = errorMessage(error)
+      setError(message)
+      onError(message)
       setLoading(false)
     })
     return () => controller.abort()
-  }, [listFiles, query, revision])
+  }, [listFiles, onError, query, revision])
 
   function change(next: FileQuery) {
     setLoading(true)
@@ -48,14 +50,14 @@ export function useFiles(listFiles: FilesGateway['list']) {
     find(name: string) {
       if (name.trim() !== query.name) change({ ...query, name: name.trim(), offset: 0 })
     },
-    sort(field: SortField) {
+    sort: (field: SortField) => {
       const order = field === query.sort ? (query.order === 'asc' ? 'desc' : 'asc') : field === 'fileName' ? 'asc' : 'desc'
       change({ ...query, sort: field, order, offset: 0 })
     },
-    openPage(number: number) {
+    openPage: (number: number) => {
       change({ ...query, offset: (number - 1) * query.limit })
     },
-    setPageSize(size: PageSize) {
+    setPageSize: (size: PageSize) => {
       if (size !== query.limit) change({ ...query, limit: size, offset: 0 })
     },
     refresh(name = query.name) {
@@ -68,8 +70,11 @@ export function useFiles(listFiles: FilesGateway['list']) {
       setRevision((value) => value + 1)
     },
     clearSelection: () => setSelected([]),
-    toggle(id: number) {
+    toggle: (id: number) => {
       setSelected((ids) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id])
+    },
+    toggleAll: () => {
+      setSelected((ids) => ids.length === page.data.length ? [] : page.data.map((file) => file.id))
     },
   }
 }

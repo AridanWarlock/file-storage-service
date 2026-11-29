@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { FolderOpen, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { FileTable } from './features/files/FileTable'
 import { Pagination } from './features/files/Pagination'
@@ -10,14 +10,12 @@ import type { FilesGateway } from './features/files/model'
 import { useFiles } from './features/files/useFiles'
 
 export function App({ api }: { api: FilesGateway }) {
-  const files = useFiles(api.list)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const showError = useCallback((text: string) => setNotice({ text, error: true }), [])
+  const files = useFiles(api.list, showError)
   const [search, setSearch] = useState('')
   const [action, setAction] = useState<'upload' | 'delete' | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
   const dismiss = useCallback(() => setNotice(null), [])
-  useEffect(() => {
-    if (files.error) setNotice({ text: files.error, error: true })
-  }, [files.error])
   const busy = files.loading || action !== null
 
   async function removeSelected() {
@@ -28,7 +26,7 @@ export function App({ api }: { api: FilesGateway }) {
       const results = await api.remove(files.selected)
       const count = results.filter((result) => result.deleted).length
       const missing = results.length - count
-      setNotice({ text: `В очереди на удаление: ${count}.${missing ? ` Файлов уже нет: ${missing}.` : ''}` })
+      setNotice({ text: count === 0 ? `Файлов уже нет: ${missing}` : `Удалено: ${count}${missing ? ` · Уже отсутствовали: ${missing}` : ''}` })
       files.clearSelection()
       files.refresh()
     } catch (error) {
@@ -70,17 +68,16 @@ export function App({ api }: { api: FilesGateway }) {
           </div>
         </div>
 
-        {files.page.data.length > 0 && (
-          <div className="page-strip">
-            <small>{files.page.offset + 1}–{files.page.offset + files.page.data.length} из {files.page.total}</small>
-            <Pagination current={files.pageNumber} total={files.pageCount} disabled={busy} onPage={files.openPage} pageSize={files.query.limit} onPageSize={files.setPageSize} />
-          </div>
-        )}
+        <div className="page-strip">
+          <small>{files.page.data.length ? `${files.page.offset + 1}–${files.page.offset + files.page.data.length}` : '0'} из {files.page.total}</small>
+          <Pagination current={files.pageNumber} total={files.pageCount} disabled={busy} onPage={files.openPage}
+            pageSize={files.page.limit} onPageSize={files.setPageSize} onInvalidPage={showError} />
+        </div>
         {files.page.data.length > 0
           ? <FileTable files={files.page.data} selected={files.selected} disabled={busy} query={files.query}
-              downloadURL={api.downloadURL} onSort={files.sort} onToggle={files.toggle} />
+              downloadURL={api.downloadURL} onSort={files.sort} onToggle={files.toggle} onToggleAll={files.toggleAll} />
           : <div className="empty" role="status"><FolderOpen size={25} />
-              {files.loading ? 'Загружаем список…' : files.error ? 'Список недоступен.' : files.query.name ? 'По этому имени ничего не найдено.' : 'Файлов пока нет.'}
+              {files.loading ? 'Загружаем список…' : files.error ? 'Список недоступен' : files.query.name ? 'Нет файлов с таким именем' : 'Файлов пока нет'}
             </div>}
       </section>
       {notice && <Toast notice={notice} dismiss={dismiss} />}

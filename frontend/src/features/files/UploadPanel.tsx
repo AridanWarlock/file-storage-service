@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState } from 'react'
-import type { SubmitEvent } from 'react'
 import { ChevronsDown, FilePlus, FileText, Upload, X } from 'lucide-react'
 import { errorMessage } from '../../shared/errorMessage'
 import type { FilesGateway } from './model'
@@ -24,8 +23,7 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
     if (input.current) input.current.value = ''
   }
 
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function upload() {
     onBusy(true)
     setError(null)
     try {
@@ -63,7 +61,10 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
             </div></div>
             <button type="button" className="icon-button" aria-label="Закрыть окно" disabled={busy} onClick={() => dialog.current?.close()}><X size={17} /></button>
           </header>
-          <form onSubmit={submit}>
+          <form onSubmit={(event) => {
+            event.preventDefault()
+            if (!busy && files.length > 0) void upload()
+          }}>
             <input ref={input} className="sr-only" type="file" tabIndex={-1} multiple aria-label="Выбор файлов" disabled={busy}
               onChange={(event) => {
                 const added = Array.from(event.currentTarget.files ?? [])

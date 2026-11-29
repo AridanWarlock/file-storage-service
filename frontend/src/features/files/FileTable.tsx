@@ -28,17 +28,24 @@ interface FileTableProps {
   onSort: (field: SortField) => void
   downloadURL: (id: number) => string
   onToggle: (id: number) => void
+  onToggleAll: () => void
 }
 
-export function FileTable({ files, selected, disabled, query, onSort, onToggle, downloadURL }: FileTableProps) {
+export function FileTable({ files, selected, disabled, query, onSort, onToggle, onToggleAll, downloadURL }: FileTableProps) {
+  const allSelected = files.length > 0 && selected.length === files.length
+
   return (
-    <div className="overflow-auto">
+    <div className="file-table-viewport">
       <table aria-label="Список файлов">
         <colgroup><col className="select-column" /><col /><col className="size-column" />
           <col className="date-column" /><col className="download-column" /></colgroup>
         <thead>
           <tr>
-            <th scope="col" className="select-heading">Выбор</th>
+            <th scope="col">
+              <input type="checkbox" aria-label="Выбрать всё на странице" title="Выбрать всё на странице"
+                checked={allSelected} disabled={disabled || files.length === 0} onChange={onToggleAll}
+                ref={(input) => { if (input) input.indeterminate = selected.length > 0 && !allSelected }} />
+            </th>
             {([['fileName', 'Имя файла'], ['fileSize', 'Размер'], ['uploadDate', 'Загружен']] as const).map(([field, label]) => {
               const active = query.sort === field
               const Icon = query.order === 'asc' ? ArrowUp : ArrowDown
