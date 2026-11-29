@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"errors"
 	"fmt"
 	"mime"
 	"regexp"
@@ -15,100 +14,91 @@ import (
 	"filestorage/pkg/validate"
 )
 
-var fileNamePattern = regexp.MustCompile(`^[^/\\\p{Cc}]+$`)
+// Exclude path separators and controls throughout, and whitespace at either end.
+var fileNamePattern = regexp.MustCompile(`^[^/\\\p{Cc}\p{Z}](?:[^/\\\p{Cc}]*[^/\\\p{Cc}\p{Z}])?$`)
 
-type FileID int64
+type FileState string
 
-func (id FileID) Validate() error {
-	return validate.Check(validate.V.Var(id, "gt=0"))
+const (
+	FileUploading FileState = "uploading"
+	FileLoaded    FileState = "loaded"
+	FileToDelete  FileState = "to_delete"
+)
+
+type FileMeta struct {
+	id           int64     `validate:"gte=0"`
+	originalName string    `validate:"required,ne=.,ne=.."`
+	storedName   uuid.UUID `validate:"required"`
+	size         int64     `validate:"gte=0"`
+	mimeType     string    `validate:"required"`
+	uploadedAt   time.Time `validate:"required"`
+	state        FileState `validate:"oneof=uploading loaded to_delete"`
 }
 
-type AttributesInput struct {
+type FileMetaInput struct {
 	OriginalName string
 	StoredName   uuid.UUID
 	Size         int64
 	MIMEType     string
 	UploadedAt   time.Time
+	State        FileState
 }
 
-type Attributes struct {
-	originalName string
-	storedName   uuid.UUID
-	size         int64
-	mimeType     string
-	uploadedAt   time.Time
-}
-
-type File struct {
-	id         FileID
-	attributes Attributes
-}
-
-func NewAttributes(input AttributesInput) (Attributes, error) {
-	input.OriginalName = strings.TrimSpace(input.OriginalName)
-	return restoreAttributes(input)
-}
-
-func ValidateOriginalName(name string) error {
-	if !utf8.ValidString(name) || len(name) > 255 ||
-		strings.TrimSpace(name) != name || !fileNamePattern.MatchString(name) {
-		return fmt.Errorf("%w: invalid original file name", errs.InvalidInput)
+func NewFileMeta(in FileMetaInput) (FileMeta, error) {
+	file := FileMeta{
+		originalName: in.OriginalName,
+		storedName:   in.StoredName,
+		size:         in.Size,
+		mimeType:     in.MIMEType,
+		uploadedAt:   in.UploadedAt.UTC(),
+		state:        in.State,
 	}
-	return validate.Check(validate.V.Var(name, "required,ne=.,ne=.."))
+	if err := file.Validate(); err != nil {
+		return FileMeta{}, err
+	}
+	return file, nil
 }
 
-func (a Attributes) Validate() error {
-	mediaType, _, err := mime.ParseMediaType(a.mimeType)
+func RestoreFileMeta(id int64, in FileMetaInput) (FileMeta, error) {
+	if id <= 0 {
+		return FileMeta{}, fmt.Errorf("%w: file id must be positive", errs.InvalidInput)
+	}
+	file, err := NewFileMeta(in)
+	file.id = id
+	return file, err
+}
+
+func (f FileMeta) Validate() error {
+	if err := validate.CheckPrivateStruct(&f); err != nil {
+		return err
+	}
+	if err := validateOriginalName(f.originalName); err != nil {
+		return err
+	}
+	mediaType, _, err := mime.ParseMediaType(f.mimeType)
 	if err != nil || !strings.Contains(mediaType, "/") {
 		return fmt.Errorf("%w: invalid MIME type", errs.InvalidInput)
 	}
-	if a.storedName == uuid.Nil {
-		return fmt.Errorf("%w: stored file UUID is required", errs.InvalidInput)
-	}
-	return errors.Join(
-		ValidateOriginalName(a.originalName),
-		validate.Check(validate.V.Var(a.size, "gte=0")),
-		validate.Check(validate.V.Var(a.uploadedAt, "required")),
-	)
+	return nil
 }
 
-func (a Attributes) OriginalName() string  { return a.originalName }
-func (a Attributes) StoredName() uuid.UUID { return a.storedName }
-func (a Attributes) Size() int64           { return a.size }
-func (a Attributes) MIMEType() string      { return a.mimeType }
-func (a Attributes) UploadedAt() time.Time { return a.uploadedAt }
-
-func NewFile(id FileID, input AttributesInput) (File, error) {
-	input.OriginalName = strings.TrimSpace(input.OriginalName)
-	return RestoreFile(id, input)
+func validateOriginalName(name string) error {
+	if !utf8.ValidString(name) {
+		return fmt.Errorf("%w: original file name must be valid UTF-8", errs.InvalidInput)
+	}
+	if len(name) > 255 {
+		return fmt.Errorf("%w: original file name exceeds 255 bytes", errs.InvalidInput)
+	}
+	if !fileNamePattern.MatchString(name) {
+		return fmt.Errorf("%w: invalid original file name", errs.InvalidInput)
+	}
+	return nil
 }
 
-func RestoreFile(id FileID, input AttributesInput) (File, error) {
-	if err := id.Validate(); err != nil {
-		return File{}, err
-	}
-	attributes, err := restoreAttributes(input)
-	if err != nil {
-		return File{}, err
-	}
-	return File{id: id, attributes: attributes}, nil
-}
-
-func (f File) Validate() error { return errors.Join(f.id.Validate(), f.attributes.Validate()) }
-
-func (f File) ID() FileID             { return f.id }
-func (f File) Attributes() Attributes { return f.attributes }
-
-func restoreAttributes(input AttributesInput) (Attributes, error) {
-	a := Attributes{
-		originalName: input.OriginalName,
-		storedName:   input.StoredName,
-		size:         input.Size,
-		mimeType:     input.MIMEType,
-		uploadedAt:   input.UploadedAt.UTC(),
-	}
-	if err := a.Validate(); err != nil {
-		return Attributes{}, err
-	}
-	return a, nil
-}
+func (f FileMeta) ID() int64             { return f.id }
+func (f FileMeta) OriginalName() string  { return f.originalName }
+func (f FileMeta) StoredName() uuid.UUID { return f.storedName }
+func (f FileMeta) Size() int64           { return f.size }
+func (f FileMeta) MIMEType() string      { return f.mimeType }
+func (f FileMeta) UploadedAt() time.Time { return f.uploadedAt }
+func (f FileMeta) State() FileState      { return f.state }

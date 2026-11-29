@@ -2,60 +2,33 @@ package postgres
 
 import (
 	"fmt"
-	"time"
 
-	"github.com/google/uuid"
-
+	"filestorage/internal/adapter/postgres/queries"
 	"filestorage/internal/domain"
 )
 
-type fileRow struct {
-	ID           int64     `db:"id"`
-	OriginalName string    `db:"original_file_name"`
-	StoredName   uuid.UUID `db:"stored_file_name"`
-	Size         int64     `db:"file_size"`
-	MIMEType     string    `db:"mime_type"`
-	UploadedAt   time.Time `db:"upload_date"`
-}
-
-func newFileRow(a domain.Attributes) fileRow {
-	return fileRow{
-		OriginalName: a.OriginalName(),
-		StoredName:   a.StoredName(),
-		Size:         a.Size(),
-		MIMEType:     a.MIMEType(),
-		UploadedAt:   a.UploadedAt(),
-	}
-}
-
-func (r fileRow) Values() []any {
-	return []any{
-		r.OriginalName,
-		r.StoredName,
-		r.Size,
-		r.MIMEType,
-		r.UploadedAt,
-	}
-}
-
-func (r fileRow) toDomain() domain.File {
-	file, err := domain.RestoreFile(domain.FileID(r.ID), domain.AttributesInput{
-		OriginalName: r.OriginalName,
-		StoredName:   r.StoredName,
-		Size:         r.Size,
-		MIMEType:     r.MIMEType,
-		UploadedAt:   r.UploadedAt,
+func toFileMeta(row queries.FileMetadatum) domain.FileMeta {
+	file, err := domain.RestoreFileMeta(row.ID, domain.FileMetaInput{
+		OriginalName: row.OriginalFileName,
+		StoredName:   row.StoredFileName,
+		Size:         row.FileSize,
+		MIMEType:     row.MimeType,
+		UploadedAt:   row.UploadDate,
+		State:        domain.FileState(row.State),
 	})
 	if err != nil {
-		panic(fmt.Errorf("invalid persisted file metadata for ID %d: %w", r.ID, err))
+		panic(fmt.Errorf("invalid persisted file metadata for ID %d: %w", row.ID, err))
 	}
 	return file
 }
 
-func toFiles(rows []fileRow) []domain.File {
-	files := make([]domain.File, len(rows))
-	for i, row := range rows {
-		files[i] = row.toDomain()
+func createFileMetaParams(file domain.FileMeta) queries.CreateFileMetaParams {
+	return queries.CreateFileMetaParams{
+		OriginalFileName: file.OriginalName(),
+		StoredFileName:   file.StoredName(),
+		FileSize:         file.Size(),
+		MimeType:         file.MIMEType(),
+		UploadDate:       file.UploadedAt(),
+		State:            string(file.State()),
 	}
-	return files
 }

@@ -2,22 +2,20 @@ package httpsrv
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
 	"filestorage/pkg/httpmw"
-	"filestorage/pkg/lifecycle"
 	"filestorage/pkg/logger"
 )
 
-type Config struct {
-	Address         string        `env:"HTTP_ADDRESS,notEmpty" envDefault:":8080"`
-	ReadTimeout     time.Duration `env:"HTTP_READ_TIMEOUT" envDefault:"1m"`
-	WriteTimeout    time.Duration `env:"HTTP_WRITE_TIMEOUT" envDefault:"2m"`
-	ShutdownTimeout time.Duration `env:"HTTP_SHUTDOWN_TIMEOUT" envDefault:"10s"`
-}
+var versionPattern = regexp.MustCompile(`^v[1-9][0-9]*$`)
 
 type Route struct {
 	Method  string
@@ -28,17 +26,36 @@ type Route struct {
 
 type Server struct {
 	server  *http.Server
+	mux     *http.ServeMux
 	timeout time.Duration
 	log     logger.Logger
 }
 
-type errorWriter struct{ log logger.Logger }
+func (r Route) Validate() error {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodOptions:
+	default:
+		return fmt.Errorf("invalid HTTP method %q", r.Method)
+	}
+	if !versionPattern.MatchString(r.Version) {
+		return fmt.Errorf("invalid API version %q", r.Version)
+	}
+	if !strings.HasPrefix(r.Path, "/") || strings.ContainsAny(r.Path, " ?#\r\n\t") {
+		return fmt.Errorf("invalid API path %q", r.Path)
+	}
+	if r.Handler == nil {
+		return errors.New("route handler is required")
+	}
+	return nil
+}
 
-func New(cfg Config, mw httpmw.Middleware, logSink logger.Logger, routes ...Route) *Server {
+func NewServer(cfg Config, middleware httpmw.Middleware, logSink logger.Logger) *Server {
+	mux := http.NewServeMux()
 	return &Server{
 		server: &http.Server{
 			Addr:              cfg.Address,
-			Handler:           mw.Default(NewMux(routes...)),
+			Handler:           middleware(mux),
 			ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout:       cfg.ReadTimeout,
 			WriteTimeout:      cfg.WriteTimeout,
@@ -46,23 +63,59 @@ func New(cfg Config, mw httpmw.Middleware, logSink logger.Logger, routes ...Rout
 			MaxHeaderBytes:    32 << 10, // 32 KiB
 			ErrorLog:          log.New(errorWriter{logSink}, "", 0),
 		},
+		mux:     mux,
 		timeout: cfg.ShutdownTimeout,
 		log:     logSink,
 	}
 }
 
-func NewMux(routes ...Route) *http.ServeMux {
-	mux := http.NewServeMux()
+func (s *Server) RegisterRoutes(routes ...Route) error {
 	for _, route := range routes {
-		mux.HandleFunc(route.Method+" /api/"+route.Version+route.Path, route.Handler)
+		if err := route.Validate(); err != nil {
+			return err
+		}
 	}
-	return mux
+	for _, route := range routes {
+		s.mux.HandleFunc(fmt.Sprintf("%s /api/%s%s", route.Method, route.Version, route.Path), route.Handler)
+	}
+	return nil
 }
 
 func (s *Server) Run(ctx context.Context) error {
-	s.log.Info().Str("address", s.server.Addr).Msg("starting HTTP server")
-	return lifecycle.ServeHTTP(ctx, s.server, s.timeout)
+	listener, err := net.Listen("tcp", s.server.Addr)
+	if err != nil {
+		return fmt.Errorf("listen for HTTP: %w", err)
+	}
+	requestCtx, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelRequests()
+	s.server.BaseContext = func(net.Listener) context.Context { return requestCtx }
+
+	s.log.Info().Str("address", listener.Addr().String()).Msg("starting HTTP server")
+	served := make(chan error, 1)
+	go func() {
+		err := s.server.Serve(listener)
+		if errors.Is(err, http.ErrServerClosed) {
+			err = nil
+		}
+		served <- err
+	}()
+
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.timeout)
+		defer cancel()
+		err := s.server.Shutdown(shutdownCtx)
+		if err != nil {
+			cancelRequests()
+			err = errors.Join(err, s.server.Close())
+		}
+		return errors.Join(err, <-served)
+	}
 }
+
+type errorWriter struct{ log logger.Logger }
 
 func (w errorWriter) Write(p []byte) (int, error) {
 	w.log.Error().Msg(strings.TrimSuffix(string(p), "\n"))

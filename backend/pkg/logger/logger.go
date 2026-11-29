@@ -4,20 +4,28 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/rs/zerolog"
+
+	"filestorage/pkg/validate"
 )
 
 type Event = zerolog.Event
 
 type Logger interface {
+	Trace() *Event
+	Debug() *Event
 	Info() *Event
+	Warn() *Event
 	Error() *Event
+	Fatal() *Event
+	Panic() *Event
 }
 
 type Config struct {
-	Level  string `env:"LOG_LEVEL" envDefault:"info"`
-	Format string `env:"LOG_FORMAT" envDefault:"json"`
+	Level  string `env:"LOG_LEVEL" envDefault:"info" validate:"oneof=trace debug info warn error fatal panic disabled"`
+	Format string `env:"LOG_FORMAT" envDefault:"json" validate:"oneof=json console"`
 }
 
 type Zerolog struct {
@@ -25,17 +33,16 @@ type Zerolog struct {
 }
 
 func New(cfg Config) (*Zerolog, error) {
+	if err := cfg.Validate(); err != nil {
+		return nil, err
+	}
 	level, err := zerolog.ParseLevel(cfg.Level)
 	if err != nil {
 		return nil, fmt.Errorf("parse LOG_LEVEL: %w", err)
 	}
 	var output io.Writer = os.Stdout
-	switch cfg.Format {
-	case "json":
-	case "console":
+	if cfg.Format == "console" {
 		output = zerolog.ConsoleWriter{Out: output}
-	default:
-		return nil, fmt.Errorf("invalid LOG_FORMAT %q", cfg.Format)
 	}
 	logger := NewWriter(output)
 	logger.base = logger.base.Level(level)
@@ -50,3 +57,14 @@ func NewWriter(output io.Writer) *Zerolog {
 
 func (l *Zerolog) Info() *Event  { return l.base.Info() }
 func (l *Zerolog) Error() *Event { return l.base.Error() }
+
+func (l *Zerolog) Trace() *Event { return l.base.Trace() }
+func (l *Zerolog) Debug() *Event { return l.base.Debug() }
+func (l *Zerolog) Warn() *Event  { return l.base.Warn() }
+func (l *Zerolog) Fatal() *Event { return l.base.Fatal() }
+func (l *Zerolog) Panic() *Event { return l.base.Panic() }
+
+func (c Config) Validate() error {
+	c.Level = strings.ToLower(c.Level)
+	return validate.CheckStruct(c)
+}

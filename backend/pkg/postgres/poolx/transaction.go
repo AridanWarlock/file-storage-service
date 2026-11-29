@@ -21,18 +21,26 @@ func (c *Client) executor(ctx context.Context) executor {
 	return c.pool
 }
 
-func (c *Client) InTransaction(ctx context.Context, fn func(context.Context) error) (err error) {
+func (c *Client) InTransaction(ctx context.Context, fn func(context.Context) error) error {
+	return c.inTransaction(ctx, pgx.TxOptions{}, fn)
+}
+
+func (c *Client) ReadSnapshot(ctx context.Context, fn func(context.Context) error) error {
+	return c.inTransaction(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, fn)
+}
+
+func (c *Client) inTransaction(ctx context.Context, opts pgx.TxOptions, fn func(context.Context) error) (err error) {
 	if fn == nil {
-		return fmt.Errorf("%w: nil PostgreSQL transaction callback", errs.InvalidInput)
+		panic("nil PostgreSQL transaction callback")
 	}
 	key := transactionKey{client: c}
 	if _, ok := ctx.Value(key).(pgx.Tx); ok {
-		return fmt.Errorf("%w: nested PostgreSQL transaction", errs.InvalidInput)
+		panic("nested PostgreSQL transaction")
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	ctx, cancel := c.queryContext(ctx)
 	defer cancel()
 
-	tx, err := c.pool.Begin(ctx)
+	tx, err := c.pool.BeginTx(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}

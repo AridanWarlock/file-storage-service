@@ -11,17 +11,20 @@ import (
 
 	"filestorage/internal/adapter/postgres"
 	"filestorage/internal/config"
-	"filestorage/internal/usecases/v1/files/download"
-	"filestorage/internal/usecases/v1/files/list"
-	"filestorage/internal/usecases/v1/files/processjobs"
-	"filestorage/internal/usecases/v1/files/remove"
-	"filestorage/internal/usecases/v1/files/upload"
+	"filestorage/internal/files/v1/jobs/maintenance"
+	"filestorage/internal/files/v1/usecases/download"
+	"filestorage/internal/files/v1/usecases/list"
+	"filestorage/internal/files/v1/usecases/recoverupload"
+	"filestorage/internal/files/v1/usecases/remove"
+	"filestorage/internal/files/v1/usecases/removecontent"
+	"filestorage/internal/files/v1/usecases/upload"
 	"filestorage/pkg/filestorage"
 	"filestorage/pkg/httpmw"
 	"filestorage/pkg/httpout"
 	"filestorage/pkg/httpsrv"
+	"filestorage/pkg/lifecycle"
 	"filestorage/pkg/logger"
-	"filestorage/pkg/worker"
+	"filestorage/pkg/telemetry"
 )
 
 func main() {
@@ -40,43 +43,51 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	repository, err := postgres.New(ctx, cfg.Postgres)
+	traces, err := telemetry.New(ctx, cfg.Telemetry)
+	if err != nil {
+		return fmt.Errorf("initialize tracing: %w", err)
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		err = errors.Join(err, traces.Shutdown(ctx))
+	}()
+
+	repository, err := postgres.New(ctx, cfg.Postgres, traces)
 	if err != nil {
 		return fmt.Errorf("initialize metadata repository: %w", err)
 	}
 	defer repository.Close()
 
-	volume, err := filestorage.NewVolume(cfg.Storage)
+	storage, err := filestorage.New(cfg.Storage)
 	if err != nil {
-		return fmt.Errorf("initialize file volume: %w", err)
+		return fmt.Errorf("initialize file storage: %w", err)
 	}
 	defer func() {
-		if closeErr := volume.Close(); closeErr != nil {
-			err = errors.Join(err, fmt.Errorf("close file volume: %w", closeErr))
+		if closeErr := storage.Close(); closeErr != nil {
+			err = errors.Join(err, fmt.Errorf("close file storage: %w", closeErr))
 		}
 	}()
 
 	respond := httpout.NewResponder(log)
-	server := httpsrv.New(cfg.HTTP, httpmw.New(log, respond), log,
-		list.Route(list.New(repository), respond),
-		upload.Route(upload.New(repository, volume), respond),
-		download.Route(download.New(repository, volume), respond, log),
-		remove.Route(remove.New(repository), respond),
+	middleware := httpmw.Chain(
+		httpmw.Trace(traces),
+		httpmw.RequestID(),
+		httpmw.AccessLog(log),
+		httpmw.Recover(log, respond),
 	)
-
-	workerCtx, cancelWorker := context.WithCancel(context.WithoutCancel(ctx))
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		worker.Run(workerCtx, 500*time.Millisecond, processjobs.New(repository, volume), log)
-	}()
-	defer func() {
-		cancelWorker()
-		<-done
-	}()
-
-	if err := server.Run(ctx); err != nil {
-		return fmt.Errorf("serve HTTP: %w", err)
+	server := httpsrv.NewServer(cfg.HTTP, middleware, log)
+	if err := server.RegisterRoutes(
+		list.Route(list.New(repository), respond),
+		upload.Route(upload.New(repository, storage, cfg.Upload), respond, log, cfg.Upload),
+		download.Route(download.New(repository, storage), respond, log),
+		remove.Route(remove.New(repository), respond),
+	); err != nil {
+		return fmt.Errorf("register HTTP routes: %w", err)
 	}
-	return nil
+
+	recoverUpload := recoverupload.New(repository, storage)
+	removeContent := removecontent.New(repository, storage)
+	worker := maintenance.NewWorker(repository, recoverUpload, removeContent, log)
+	return lifecycle.Run(ctx, server.Run, worker.Run)
 }
