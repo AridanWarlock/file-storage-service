@@ -59,7 +59,7 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
         ref={viewport} onScroll={update} aria-label="Таблица файлов" aria-busy={loading}>
         {files.length > 0 && <table aria-label="Список файлов">
           <colgroup><col className="select-column" /><col /><col className="size-column" />
-            <col className="mime-column" /><col className="date-column" /></colgroup>
+            <col className="mime-column" /><col className="date-column" /><col className="download-column" /></colgroup>
           <thead>
             <tr>
               <th scope="col">
@@ -71,6 +71,7 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
               {sortHeading('fileSize', 'Размер')}
               <th scope="col">MIME-тип</th>
               {sortHeading('uploadDate', 'Загружен')}
+              <th scope="col"><span className="sr-only">Скачивание</span></th>
             </tr>
           </thead>
           <tbody>
@@ -89,15 +90,17 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
                   <div className="file-name">
                     <FileText aria-hidden="true" size={17} />
                     <span className="truncate" title={file.fileName}>{file.fileName}</span>
-                    <a className="icon-button" href={downloadURL(file.id)} download aria-label={`Скачать ${file.fileName}`} title="Скачать">
-                      <Download size={17} aria-hidden="true" />
-                    </a>
                   </div>
                 </td>
                 <td><span className="truncate" title={`${file.fileSize.toLocaleString('ru-RU')} Б`}>{formatFileSize(file.fileSize)}</span></td>
                 <td><span className="file-mime truncate" title={file.mimeType}>{file.mimeType}</span></td>
                 <td>
                   <time className="truncate" dateTime={file.uploadDate} title={fullDateFormat.format(new Date(file.uploadDate))}>{dateFormat.format(new Date(file.uploadDate))}</time>
+                </td>
+                <td>
+                  <a className="icon-button" href={downloadURL(file.id)} download aria-label={`Скачать ${file.fileName}`} title="Скачать">
+                    <Download size={17} aria-hidden="true" />
+                  </a>
                 </td>
               </tr>
             ))}
