@@ -1,16 +1,20 @@
 import { useCallback, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
-import { FilePlus, FileText, Upload, X } from 'lucide-react'
-import { errorMessage, uploadFiles } from '../files/api'
-import { Toast } from './Toast'
-import type { Notice } from './Toast'
+import { ChevronsDown, FilePlus, FileText, Upload, X } from 'lucide-react'
+import { errorMessage } from '../../shared/errorMessage'
+import type { FilesGateway } from './model'
+import { Toast } from '../../shared/Toast'
+import type { Notice } from '../../shared/Toast'
+import './upload.css'
+import { useScrollHint } from './useScrollHint'
 
-export function UploadPanel({ busy, disabled, onBusy, onUploaded }: {
-  busy: boolean; disabled: boolean; onBusy: (busy: boolean) => void; onUploaded: (notice: Notice) => void
+export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }: {
+  uploadFiles: FilesGateway['upload']; busy: boolean; disabled: boolean; onBusy: (busy: boolean) => void; onUploaded: (notice: Notice) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<File[]>([])
+  const { viewport, more, update } = useScrollHint(files.length)
   const [error, setError] = useState<Notice | null>(null)
   const dismiss = useCallback(() => setError(null), [])
 
@@ -53,7 +57,10 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded }: {
       <dialog ref={dialog} aria-labelledby="upload-title" onClose={reset} onCancel={(event) => { if (busy) event.preventDefault() }}>
         <article className="upload-dialog">
           <header>
-            <h2 id="upload-title">Загрузка файлов</h2>
+            <div className="dialog-title"><span className="dialog-icon"><Upload size={22} /></span><div>
+              <h2 id="upload-title">Загрузка файлов</h2>
+              <p className="upload-count">Выбрано файлов <strong>{files.length}</strong></p>
+            </div></div>
             <button type="button" className="icon-button" aria-label="Закрыть окно" disabled={busy} onClick={() => dialog.current?.close()}><X size={17} /></button>
           </header>
           <form onSubmit={submit}>
@@ -64,7 +71,8 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded }: {
                 event.currentTarget.value = ''
               }} />
             {files.length > 0 && (
-              <ul className="staged-files" aria-label="Файлы к загрузке">
+              <div className="staging">
+              <ul className="staged-files" ref={viewport} onScroll={update} aria-label="Файлы к загрузке">
                 {files.map((file, index) => (
                   <li key={index}>
                     <FileText size={17} aria-hidden="true" />
@@ -74,6 +82,8 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded }: {
                   </li>
                 ))}
               </ul>
+              <p className="scroll-hint" data-visible={more}><ChevronsDown size={17} /> Прокрутите, чтобы увидеть остальные файлы</p>
+              </div>
             )}
             <footer className="upload-actions">
               <button type="button" className="secondary outline" disabled={busy} onClick={() => input.current?.click()}><FilePlus size={16} /> Добавить файлы</button>

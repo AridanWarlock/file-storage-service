@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { FolderOpen, RefreshCw, Search, Trash2, X } from 'lucide-react'
-import { FileTable } from './components/FileTable'
-import { Pagination } from './components/Pagination'
-import { Toast } from './components/Toast'
-import type { Notice } from './components/Toast'
-import { UploadPanel } from './components/UploadPanel'
-import { deleteFiles, errorMessage } from './files/api'
-import { useFiles } from './files/useFiles'
+import { FileTable } from './features/files/FileTable'
+import { Pagination } from './features/files/Pagination'
+import { Toast } from './shared/Toast'
+import type { Notice } from './shared/Toast'
+import { UploadPanel } from './features/files/UploadPanel'
+import { errorMessage } from './shared/errorMessage'
+import type { FilesGateway } from './features/files/model'
+import { useFiles } from './features/files/useFiles'
 
-export function App() {
-  const files = useFiles()
+export function App({ api }: { api: FilesGateway }) {
+  const files = useFiles(api.list)
   const [search, setSearch] = useState('')
   const [action, setAction] = useState<'upload' | 'delete' | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
@@ -24,7 +25,7 @@ export function App() {
     setAction('delete')
     setNotice(null)
     try {
-      const results = await deleteFiles(files.selected)
+      const results = await api.remove(files.selected)
       const count = results.filter((result) => result.deleted).length
       const missing = results.length - count
       setNotice({ text: `В очереди на удаление: ${count}.${missing ? ` Файлов уже нет: ${missing}.` : ''}` })
@@ -41,7 +42,7 @@ export function App() {
     <main className="container workspace">
       <header className="page-heading">
         <span className="brand"><FolderOpen size={22} /></span><h1>Хранилище файлов</h1>
-        <UploadPanel busy={action === 'upload'} disabled={busy} onBusy={(active) => setAction(active ? 'upload' : null)}
+        <UploadPanel uploadFiles={api.upload} busy={action === 'upload'} disabled={busy} onBusy={(active) => setAction(active ? 'upload' : null)}
           onUploaded={(result) => { setNotice(result); files.refresh() }} />
       </header>
 
@@ -72,12 +73,12 @@ export function App() {
         {files.page.data.length > 0 && (
           <div className="page-strip">
             <small>{files.page.offset + 1}–{files.page.offset + files.page.data.length} из {files.page.total}</small>
-            <Pagination current={files.pageNumber} total={files.pageCount} disabled={busy} onPage={files.openPage} />
+            <Pagination current={files.pageNumber} total={files.pageCount} disabled={busy} onPage={files.openPage} pageSize={files.query.limit} onPageSize={files.setPageSize} />
           </div>
         )}
         {files.page.data.length > 0
           ? <FileTable files={files.page.data} selected={files.selected} disabled={busy} query={files.query}
-              onSort={files.sort} onToggle={files.toggle} />
+              downloadURL={api.downloadURL} onSort={files.sort} onToggle={files.toggle} />
           : <div className="empty" role="status"><FolderOpen size={25} />
               {files.loading ? 'Загружаем список…' : files.error ? 'Список недоступен.' : files.query.name ? 'По этому имени ничего не найдено.' : 'Файлов пока нет.'}
             </div>}

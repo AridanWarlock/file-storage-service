@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Download, FileText } from 'lucide-react'
-import { downloadURL } from '../files/api'
-import type { FileMeta, FileQuery, SortField } from '../files/api'
+import './table.css'
+import type { FileMeta, FileQuery, SortField } from './model'
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'medium',
@@ -26,10 +26,11 @@ interface FileTableProps {
   disabled: boolean
   query: FileQuery
   onSort: (field: SortField) => void
+  downloadURL: (id: number) => string
   onToggle: (id: number) => void
 }
 
-export function FileTable({ files, selected, disabled, query, onSort, onToggle }: FileTableProps) {
+export function FileTable({ files, selected, disabled, query, onSort, onToggle, downloadURL }: FileTableProps) {
   return (
     <div className="overflow-auto">
       <table aria-label="Список файлов">
@@ -37,7 +38,7 @@ export function FileTable({ files, selected, disabled, query, onSort, onToggle }
           <col className="date-column" /><col className="download-column" /></colgroup>
         <thead>
           <tr>
-            <th scope="col">Выбор</th>
+            <th scope="col" className="select-heading">Выбор</th>
             {([['fileName', 'Имя файла'], ['fileSize', 'Размер'], ['uploadDate', 'Загружен']] as const).map(([field, label]) => {
               const active = query.sort === field
               const Icon = query.order === 'asc' ? ArrowUp : ArrowDown
