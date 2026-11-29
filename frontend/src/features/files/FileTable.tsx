@@ -42,13 +42,24 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
     viewport.current?.scrollTo({ top: 0 })
   }, [query, viewport])
 
+  function sortHeading(field: SortField, label: string) {
+    const active = query.sort === field
+    return (
+      <th scope="col" aria-sort={active ? sortDirection : undefined}>
+        <button className="sort-button" disabled={disabled} onClick={() => onSort(field)}>
+          {label}<span className="sort-icon">{active && <SortIcon size={13} aria-hidden="true" />}</span>
+        </button>
+      </th>
+    )
+  }
+
   return (
     <div className="file-table">
       <section className="file-table-viewport"
         ref={viewport} onScroll={update} aria-label="Таблица файлов" aria-busy={loading}>
         {files.length > 0 && <table aria-label="Список файлов">
           <colgroup><col className="select-column" /><col /><col className="size-column" />
-            <col className="date-column" /><col className="mime-column" /><col className="download-column" /></colgroup>
+            <col className="mime-column" /><col className="date-column" /></colgroup>
           <thead>
             <tr>
               <th scope="col">
@@ -56,16 +67,10 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
                   checked={allSelected} disabled={disabled || files.length === 0} onChange={onToggleAll}
                   ref={(input) => { if (input) input.indeterminate = selected.length > 0 && !allSelected }} />
               </th>
-              {([['fileName', 'Имя файла'], ['fileSize', 'Размер'], ['uploadDate', 'Загружен']] as const).map(([field, label]) => {
-                const active = query.sort === field
-                return (
-                  <th key={field} scope="col" aria-sort={active ? sortDirection : undefined}>
-                    <button className="sort-button" disabled={disabled} onClick={() => onSort(field)}>{label}<span className="sort-icon">{active && <SortIcon size={13} aria-hidden="true" />}</span></button>
-                  </th>
-                )
-              })}
+              {sortHeading('fileName', 'Имя файла')}
+              {sortHeading('fileSize', 'Размер')}
               <th scope="col">MIME-тип</th>
-              <th scope="col"><span className="sr-only">Скачивание</span></th>
+              {sortHeading('uploadDate', 'Загружен')}
             </tr>
           </thead>
           <tbody>
@@ -80,16 +85,19 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
                     onChange={() => onToggle(file.id)}
                   />
                 </td>
-                <td><span className="file-name"><FileText aria-hidden="true" size={17} /><span className="truncate" title={file.fileName}>{file.fileName}</span></span></td>
+                <td>
+                  <div className="file-name">
+                    <FileText aria-hidden="true" size={17} />
+                    <span className="truncate" title={file.fileName}>{file.fileName}</span>
+                    <a className="icon-button" href={downloadURL(file.id)} download aria-label={`Скачать ${file.fileName}`} title="Скачать">
+                      <Download size={17} aria-hidden="true" />
+                    </a>
+                  </div>
+                </td>
                 <td><span className="truncate" title={`${file.fileSize.toLocaleString('ru-RU')} Б`}>{formatFileSize(file.fileSize)}</span></td>
+                <td><span className="file-mime truncate" title={file.mimeType}>{file.mimeType}</span></td>
                 <td>
                   <time className="truncate" dateTime={file.uploadDate} title={fullDateFormat.format(new Date(file.uploadDate))}>{dateFormat.format(new Date(file.uploadDate))}</time>
-                </td>
-                <td><span className="truncate" title={file.mimeType}>{file.mimeType}</span></td>
-                <td>
-                  <a className="icon-button" href={downloadURL(file.id)} download aria-label={`Скачать ${file.fileName}`} title="Скачать">
-                    <Download size={17} aria-hidden="true" />
-                  </a>
                 </td>
               </tr>
             ))}
