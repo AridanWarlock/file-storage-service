@@ -16,6 +16,12 @@ make up
 
 Для остановки выполните `docker compose down`. Логи бэкенда доступны через `docker compose logs -f app`.
 
+Если Docker нашёл том PostgreSQL от старого запуска, для него нужен исходный файл пароля. Укажите путь через `POSTGRES_PASSWORD_FILE`. Чтобы поднять отдельную пустую базу для нового клона, задайте другое имя Compose-проекта. Если старый экземпляр ещё работает, используйте свободные порты.
+
+```sh
+COMPOSE_PROJECT_NAME=fss-fresh HTTP_PORT=8081 FRONTEND_PORT=5174 make up
+```
+
 ## API
 
 | Метод | Путь | Запрос и ответ |

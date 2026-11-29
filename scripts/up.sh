@@ -16,7 +16,11 @@ fi
 startup_failure() {
     printf '%s\n' "$2" >&2
     docker compose ps --all >&2 || :
-    docker compose logs --no-color --tail=100 >&2 || :
+    compose_logs=$(docker compose logs --no-color --tail=100 2>&1) || :
+    printf '%s\n' "$compose_logs" >&2
+    if printf '%s\n' "$compose_logs" | grep -q 'SQLSTATE 28P01'; then
+        printf '%s\n' 'PostgreSQL rejected the configured password. Restore the password file used to initialize the existing volume, or set a new COMPOSE_PROJECT_NAME for a separate instance.' >&2
+    fi
     exit "$1"
 }
 
@@ -46,13 +50,6 @@ case "$run_user" in
 esac
 export FSS_USER="$run_user"
 
-if [ ! -d "$uploads" ]; then
-    mkdir -p "$uploads"
-    if [ "$host_uid" = 0 ]; then
-        chown "$run_user" "$uploads"
-    fi
-fi
-
 write_secret() {
     secret_path=$1
     secret_content=$2
@@ -64,17 +61,33 @@ write_secret() {
     fi
 }
 
+if [ ! -e "$password_file" ]; then
+    password=${POSTGRES_PASSWORD:-$(value POSTGRES_PASSWORD)}
+    if [ -z "$password" ]; then
+        project=$(value COMPOSE_PROJECT_NAME)
+        postgres_volumes=$(docker volume ls --quiet \
+            --filter "label=com.docker.compose.project=$project" \
+            --filter 'label=com.docker.compose.volume=postgres')
+        if [ -n "$postgres_volumes" ]; then
+            printf 'PostgreSQL volume already exists for Compose project "%s", but the password file is missing: %s\n' "$project" "$password_file" >&2
+            printf '%s\n' 'Restore the original password file or set a new COMPOSE_PROJECT_NAME for a separate instance.' >&2
+            exit 1
+        fi
+        password=$(openssl rand -hex 32)
+    fi
+    write_secret "$password_file" "$password"
+fi
+
 database=$(value POSTGRES_DB)
 username=$(value POSTGRES_USER)
 write_secret "$db_file" "${database:-file_storage}"
 write_secret "$user_file" "${username:-file_storage}"
 
-if [ ! -e "$password_file" ]; then
-    password=${POSTGRES_PASSWORD:-$(value POSTGRES_PASSWORD)}
-    if [ -z "$password" ]; then
-        password=$(openssl rand -hex 32)
+if [ ! -d "$uploads" ]; then
+    mkdir -p "$uploads"
+    if [ "$host_uid" = 0 ]; then
+        chown "$run_user" "$uploads"
     fi
-    write_secret "$password_file" "$password"
 fi
 
 docker compose up --build --wait || startup_failure "$?" 'Docker Compose failed to start the app.'
