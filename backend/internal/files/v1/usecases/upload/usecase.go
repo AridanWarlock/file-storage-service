@@ -47,42 +47,55 @@ func New(postgres Postgres, storage Storage, cfg Config) Usecase {
 	return &usecase{postgres: postgres, storage: storage, cfg: cfg}
 }
 
+type preparedFile struct {
+	meta    domain.FileMeta
+	content io.Reader
+}
+
 func (u *usecase) UploadFiles(ctx context.Context, in Input) (Output, error) {
-	partErrors, err := in.Validate(u.cfg)
+	if err := in.Validate(u.cfg); err != nil {
+		return Output{}, err
+	}
+	files, err := prepareFiles(ctx, in.Files)
 	if err != nil {
 		return Output{}, err
 	}
-	out := Output{Files: make([]FileResult, 0, len(in.Files))}
-	for i, file := range in.Files {
-		if err := ctx.Err(); err != nil {
-			return Output{}, err
-		}
-		file.Name = strings.TrimSpace(file.Name)
-		err := file.Validate(u.cfg)
-		if err == nil {
-			err = partErrors[i]
-		}
-		if err != nil {
-			out.Files = append(out.Files, FileResult{Name: file.Name, Err: err})
-			continue
-		}
+	if err := ctx.Err(); err != nil {
+		return Output{}, err
+	}
+
+	out := Output{Files: make([]FileResult, 0, len(files))}
+	for _, file := range files {
 		out.Files = append(out.Files, u.uploadFile(ctx, file))
 	}
 	return out, nil
 }
 
-func (u *usecase) uploadFile(ctx context.Context, part Part) FileResult {
-	result := FileResult{Name: part.Name}
-	reader := bufio.NewReader(part.Content)
-	file, err := prepareMeta(result.Name, part.Size, reader)
-	if err != nil {
+func prepareFiles(ctx context.Context, parts []Part) ([]preparedFile, error) {
+	files := make([]preparedFile, 0, len(parts))
+	for i, part := range parts {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		reader := bufio.NewReader(part.Content)
+		meta, err := prepareMeta(strings.TrimSpace(part.Name), part.Size, reader)
+		if err != nil {
+			return nil, fmt.Errorf("prepare file %d: %w", i+1, err)
+		}
+		files = append(files, preparedFile{meta: meta, content: reader})
+	}
+	return files, nil
+}
+
+func (u *usecase) uploadFile(ctx context.Context, file preparedFile) FileResult {
+	result := FileResult{Name: file.meta.OriginalName()}
+	if err := ctx.Err(); err != nil {
 		result.Err = err
 		return result
 	}
-
 	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
-	saved, err := u.reserve(ctx, file)
+	saved, err := u.reserve(ctx, file.meta)
 	if err != nil {
 		result.Err = err
 		return result
@@ -90,7 +103,7 @@ func (u *usecase) uploadFile(ctx context.Context, part Part) FileResult {
 	result.ID = saved.ID()
 	result.State = domain.FileUploading
 
-	if err := u.writeAndComplete(ctx, saved, reader); err != nil {
+	if err := u.writeAndComplete(ctx, saved, file.content); err != nil {
 		result.Err = errors.Join(err, u.expedite(ctx, saved.StoredName()))
 		return result
 	}
@@ -120,7 +133,7 @@ func (u *usecase) reserve(ctx context.Context, file domain.FileMeta) (domain.Fil
 	job := domain.NewFileJob(domain.FileJobInput{
 		StorageID:   file.StoredName(),
 		Operation:   domain.FileRecoverUpload,
-		AvailableAt: file.UploadedAt().Add(recoveryDelay),
+		AvailableAt: time.Now().Add(recoveryDelay),
 	})
 	var saved domain.FileMeta
 	err := u.postgres.InTransaction(ctx, func(ctx context.Context) error {

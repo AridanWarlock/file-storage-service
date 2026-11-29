@@ -53,22 +53,17 @@ func (h handler) uploadFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(headers) > h.cfg.MaxFiles {
-		h.respond.Error(w, r, errs.TooLarge)
+		h.respond.Error(w, r, fmt.Errorf("%w: too many files", errs.InvalidInput))
 		return
 	}
 	in := Input{Files: make([]Part, len(headers))}
 	for i, header := range headers {
-		in.Files[i] = Part{Name: header.Filename, Size: header.Size}
-		if header.Size > h.cfg.MaxFileBytes {
-			in.Files[i].Err = errs.TooLarge
-			continue
-		}
 		reader, err := header.Open()
 		if err != nil {
-			in.Files[i].Err = fmt.Errorf("open multipart file: %w", err)
-			continue
+			h.respond.Error(w, r, fmt.Errorf("open multipart file: %w", err))
+			return
 		}
-		in.Files[i].Content = reader
+		in.Files[i] = Part{Name: header.Filename, Size: header.Size, Content: reader}
 		defer func() {
 			if err := reader.Close(); err != nil {
 				h.log.Warn().Err(err).Msg("close multipart file")
@@ -97,15 +92,8 @@ func (h handler) fileResponse(file FileResult) response {
 		return out
 	}
 	out.Status = "failed"
-	switch {
-	case errors.Is(file.Err, errs.TooLarge):
-		out.Error = "file_too_large"
-	case errors.Is(file.Err, errs.InvalidInput):
-		out.Error = "invalid_file"
-	default:
-		out.Error = "upload_failed"
-		h.log.Error().Err(file.Err).Int64("id", file.ID).Msg("upload file")
-	}
+	out.Error = "upload_failed"
+	h.log.Error().Err(file.Err).Int64("id", file.ID).Msg("upload file")
 	return out
 }
 

@@ -3,6 +3,7 @@ package upload
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -13,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"filestorage/internal/domain"
-	"filestorage/pkg/errs"
 	"filestorage/pkg/httpout"
 	"filestorage/pkg/logger"
 )
@@ -28,24 +28,24 @@ func TestUploadRouteReturnsPerFileResult(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, "one.txt", string(content))
 			require.EqualValues(t, 7, input.Files[0].Size)
-			require.ErrorIs(t, input.Files[1].Err, errs.TooLarge)
+			require.Equal(t, "two.txt", input.Files[1].Name)
 		}).Return(Output{Files: []FileResult{
 		{ID: 1, Name: "one.txt", State: domain.FileLoaded},
-		{Name: "oversized.txt", Err: errs.TooLarge},
+		{Name: "two.txt", Err: errors.New("write failed")},
 	}}, nil).Once()
-	req := multipartRequest(t, "files", "one.txt", "oversized.txt")
+	req := multipartRequest(t, "files", testFile{"one.txt", "one.txt"}, testFile{"two.txt", "two.txt"})
 	recorder := httptest.NewRecorder()
 	log := logger.NewWriter(io.Discard)
 	cfg := Config{MaxFiles: 2, MaxFileBytes: 8, MaxBodyBytes: 1024}
 	Route(usecase, httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
 
 	require.Equal(t, http.StatusOK, recorder.Code)
-	require.JSONEq(t, `[{"id":1,"fileName":"one.txt","status":"loaded"},{"fileName":"oversized.txt","status":"failed","error":"file_too_large"}]`, recorder.Body.String())
+	require.JSONEq(t, `[{"id":1,"fileName":"one.txt","status":"loaded"},{"fileName":"two.txt","status":"failed","error":"upload_failed"}]`, recorder.Body.String())
 }
 
 func TestUploadRouteRejectsWrongField(t *testing.T) {
 	t.Parallel()
-	req := multipartRequest(t, "other", "one.txt")
+	req := multipartRequest(t, "other", testFile{"one.txt", "one.txt"})
 	recorder := httptest.NewRecorder()
 	log := logger.NewWriter(io.Discard)
 	cfg := Config{MaxFiles: 2, MaxFileBytes: 8, MaxBodyBytes: 1024}
@@ -53,14 +53,54 @@ func TestUploadRouteRejectsWrongField(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, recorder.Code)
 }
 
-func multipartRequest(t *testing.T, field string, names ...string) *http.Request {
+func TestUploadRouteRejectsEntireInvalidBatch(t *testing.T) {
+	t.Parallel()
+	for _, last := range []testFile{
+		{"empty.txt", ""},
+		{"..", "invalid"},
+		{"large.txt", "0123456789"},
+	} {
+		t.Run(last.name, func(t *testing.T) {
+			t.Parallel()
+			cfg := Config{MaxFiles: 2, MaxFileBytes: 8, MaxBodyBytes: 1024}
+			req := multipartRequest(t, "files", testFile{"ok.txt", "ok"}, last)
+			recorder := httptest.NewRecorder()
+			log := logger.NewWriter(io.Discard)
+			usecase := New(NewMockPostgres(t), NewMockStorage(t), cfg)
+
+			Route(usecase, httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
+
+			require.Equal(t, http.StatusBadRequest, recorder.Code)
+			require.JSONEq(t, `{"error":"invalid request"}`, recorder.Body.String())
+		})
+	}
+}
+
+func TestUploadRouteRejectsOversizedBody(t *testing.T) {
+	t.Parallel()
+	cfg := Config{MaxFiles: 2, MaxFileBytes: 8, MaxBodyBytes: 16}
+	req := multipartRequest(t, "files", testFile{"ok.txt", "ok"})
+	recorder := httptest.NewRecorder()
+	log := logger.NewWriter(io.Discard)
+
+	Route(NewMockUsecase(t), httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
+
+	require.Equal(t, http.StatusRequestEntityTooLarge, recorder.Code)
+}
+
+type testFile struct {
+	name    string
+	content string
+}
+
+func multipartRequest(t *testing.T, field string, files ...testFile) *http.Request {
 	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	for _, name := range names {
-		part, err := writer.CreateFormFile(field, name)
+	for _, file := range files {
+		part, err := writer.CreateFormFile(field, file.name)
 		require.NoError(t, err)
-		_, err = io.WriteString(part, name)
+		_, err = io.WriteString(part, file.content)
 		require.NoError(t, err)
 	}
 	require.NoError(t, writer.Close())
