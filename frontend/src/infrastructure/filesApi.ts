@@ -27,7 +27,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return await response.json() as T
 }
 
-export function listFiles(query: FileQuery, signal: AbortSignal) {
+function listFiles(query: FileQuery, signal: AbortSignal) {
   const params = new URLSearchParams({
     limit: String(query.limit), offset: String(query.offset), sort: query.sort, order: query.order,
   })
@@ -35,7 +35,7 @@ export function listFiles(query: FileQuery, signal: AbortSignal) {
   return request<FilePage>(`${filesPath}?${params}`, { signal })
 }
 
-export function uploadFiles(files: File[], onProgress: (percent: number) => void) {
+function uploadFiles(files: File[], onProgress: (percent: number) => void) {
   const body = new FormData()
   for (const file of files) {
     body.append('files', file)
@@ -65,7 +65,7 @@ export function uploadFiles(files: File[], onProgress: (percent: number) => void
   })
 }
 
-export function deleteFiles(ids: number[]) {
+function deleteFiles(ids: number[]) {
   return request<DeleteResult[]>(filesPath, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
@@ -73,11 +73,11 @@ export function deleteFiles(ids: number[]) {
   })
 }
 
-export function downloadURL(id: number) {
+function downloadURL(id: number) {
   return `${filesPath}/${id}/download`
 }
 
-export function downloadSelectedFiles(ids: readonly number[]) {
+function downloadSelectedFiles(ids: readonly number[]) {
   for (const id of ids) {
     const link = document.createElement('a')
     link.href = downloadURL(id)
