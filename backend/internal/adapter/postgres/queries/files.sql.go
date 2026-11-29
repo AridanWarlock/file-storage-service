@@ -142,6 +142,48 @@ func (q *Queries) GetFileMetaByStorageID(ctx context.Context, storageID uuid.UUI
 	return i, err
 }
 
+const listArchiveFileMeta = `-- name: ListArchiveFileMeta :many
+SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
+FROM file_metadata
+WHERE state = $1 AND id <= $2
+ORDER BY id DESC
+LIMIT $3::bigint
+`
+
+type ListArchiveFileMetaParams struct {
+	State     string
+	MaxID     int64
+	BatchSize int64
+}
+
+func (q *Queries) ListArchiveFileMeta(ctx context.Context, arg ListArchiveFileMetaParams) ([]FileMetadatum, error) {
+	rows, err := q.db.Query(ctx, listArchiveFileMeta, arg.State, arg.MaxID, arg.BatchSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FileMetadatum{}
+	for rows.Next() {
+		var i FileMetadatum
+		if err := rows.Scan(
+			&i.ID,
+			&i.OriginalFileName,
+			&i.StoredFileName,
+			&i.FileSize,
+			&i.MimeType,
+			&i.UploadDate,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFileMeta = `-- name: ListFileMeta :many
 SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
 FROM file_metadata

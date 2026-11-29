@@ -66,6 +66,16 @@ func (r *Repository) GetFileMetaByID(ctx context.Context, id int64) (domain.File
 	return toFileMeta(row), nil
 }
 
+func (r *Repository) ListArchiveFileMeta(ctx context.Context, maxID, limit int64) ([]domain.FileMeta, error) {
+	rows, err := r.queries.ListArchiveFileMeta(ctx, queries.ListArchiveFileMetaParams{
+		State: string(domain.FileLoaded), MaxID: maxID, BatchSize: limit,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list archive file metadata: %w", poolx.Translate(err))
+	}
+	return sliceutils.Map(rows, toFileMeta), nil
+}
+
 func (r *Repository) GetFileMetaByStorageID(ctx context.Context, id uuid.UUID) (domain.FileMeta, error) {
 	row, err := r.queries.GetFileMetaByStorageID(ctx, id)
 	if err != nil {

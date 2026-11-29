@@ -1,6 +1,7 @@
 package download
 
 import (
+	"io"
 	"mime"
 	"net/http"
 
@@ -14,6 +15,43 @@ type handler struct {
 	usecase Usecase
 	respond httpout.Responder
 	log     logger.Logger
+}
+
+func ArchiveRoute(archive *Archive, respond httpout.Responder, log logger.Logger) httpsrv.Route {
+	return httpsrv.Route{
+		Method:  http.MethodGet,
+		Version: "v1",
+		Path:    "/files/archive",
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			start := func() io.Writer {
+				w.Header().Set("Content-Type", "application/zip")
+				w.Header().Set("Content-Disposition", `attachment; filename="files.zip"`)
+				w.Header().Set("Cache-Control", "no-store")
+				w.WriteHeader(http.StatusOK)
+				return w
+			}
+			if r.Method == http.MethodHead {
+				start()
+				return
+			}
+			started := false
+			err := archive.Stream(r.Context(), func() io.Writer {
+				started = true
+				return start()
+			})
+			if err == nil {
+				return
+			}
+			if !started {
+				respond.Error(w, r, err)
+				return
+			}
+			if r.Context().Err() == nil {
+				log.Error().Err(err).Msg("stream file archive")
+			}
+			panic(http.ErrAbortHandler)
+		},
+	}
 }
 
 func Route(usecase Usecase, respond httpout.Responder, log logger.Logger) httpsrv.Route {
