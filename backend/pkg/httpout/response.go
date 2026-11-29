@@ -44,6 +44,14 @@ func (r *responder) Error(w http.ResponseWriter, request *http.Request, err erro
 	if status >= http.StatusInternalServerError {
 		r.log.Error().Err(err).Str("method", request.Method).Str("path", request.URL.Path).Msg("handle request")
 	}
+	var public *errs.RequestError
+	if status < 500 && errors.As(err, &public) {
+		r.JSON(w, request, status, struct {
+			Error  string `json:"error"`
+			Detail string `json:"detail"`
+		}{message, public.Detail})
+		return
+	}
 	r.Problem(w, request, status, message)
 }
 

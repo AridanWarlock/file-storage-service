@@ -22,17 +22,17 @@ type Input struct {
 
 func (in Input) Validate(cfg Config) error {
 	if len(in.Files) > cfg.MaxFiles {
-		return fmt.Errorf("%w: too many files", errs.InvalidInput)
-	}
-	if err := validate.CheckStruct(in); err != nil {
-		return err
+		return &errs.RequestError{Cause: errs.InvalidInput, Detail: fmt.Sprintf("За один запрос можно загрузить до %d файлов.", cfg.MaxFiles)}
 	}
 	for i, part := range in.Files {
+		if part.Size == 0 {
+			return &errs.RequestError{Cause: errs.InvalidInput, Detail: fmt.Sprintf("Файл %d (%s) пуст.", i+1, part.Name)}
+		}
 		if part.Size > cfg.MaxFileBytes {
-			return fmt.Errorf("%w: file %d exceeds the size limit", errs.InvalidInput, i+1)
+			return &errs.RequestError{Cause: errs.InvalidInput, Detail: fmt.Sprintf("Файл %d (%s) превышает лимит в %d байт.", i+1, part.Name, cfg.MaxFileBytes)}
 		}
 	}
-	return nil
+	return validate.CheckStruct(in)
 }
 
 type FileResult struct {

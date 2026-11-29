@@ -79,6 +79,9 @@ func prepareFiles(ctx context.Context, parts []Part) ([]preparedFile, error) {
 		}
 		reader := bufio.NewReader(part.Content)
 		meta, err := prepareMeta(strings.TrimSpace(part.Name), part.Size, reader)
+		if errors.Is(err, errs.InvalidInput) {
+			return nil, &errs.RequestError{Cause: err, Detail: fmt.Sprintf("Не удалось принять файл %d (%s): проверьте имя и содержимое.", i+1, part.Name)}
+		}
 		if err != nil {
 			return nil, fmt.Errorf("prepare file %d: %w", i+1, err)
 		}

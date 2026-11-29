@@ -16,6 +16,7 @@ export interface FilePage {
 export interface UploadResult {
   fileName: string
   status: 'loaded' | 'uploading' | 'failed'
+  error?: string
 }
 
 export interface DeleteResult {
@@ -25,7 +26,7 @@ export interface DeleteResult {
 }
 
 const errors: Record<string, string> = {
-  'invalid request': 'Сервер отклонил запрос. Проверьте выбранные файлы.',
+  'invalid request': 'Сервер отклонил параметры запроса.',
   'request exceeds a size limit': 'Запрос превышает допустимый размер.',
   'service unavailable': 'Сервис временно недоступен.',
 }
@@ -33,14 +34,29 @@ const errors: Record<string, string> = {
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch(path, options)
   if (!response.ok) {
-    const body: { error?: string } | null = await response.json().catch(() => null)
-    throw new Error(errors[body?.error ?? ''] ?? `Ошибка сервера (${response.status}).`)
+    const body: { error?: string; detail?: string } | null = await response.json().catch(() => null)
+    const reason = body?.detail || errors[body?.error ?? ''] || body?.error || 'Сервер не сообщил причину.'
+    const trace = response.status >= 500 ? response.headers.get('X-Trace-ID') : null
+    throw new Error(`${reason} HTTP ${response.status}.${trace ? ` Код запроса: ${trace}.` : ''}`)
   }
   return response.json() as Promise<T>
 }
 
-export function listFiles(limit: number, offset: number, signal?: AbortSignal) {
-  return request<FilePage>(`${filesPath}?limit=${limit}&offset=${offset}`, { signal })
+export type SortField = 'uploadDate' | 'fileName' | 'fileSize'
+export interface FileQuery {
+  name: string
+  sort: SortField
+  order: 'asc' | 'desc'
+  limit: number
+  offset: number
+}
+
+export function listFiles(query: FileQuery, signal: AbortSignal) {
+  const params = new URLSearchParams({
+    limit: String(query.limit), offset: String(query.offset), sort: query.sort, order: query.order,
+  })
+  if (query.name) params.set('name', query.name)
+  return request<FilePage>(`${filesPath}?${params}`, { signal })
 }
 
 export function uploadFiles(files: File[]) {

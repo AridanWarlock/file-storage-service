@@ -71,7 +71,8 @@ func TestUploadRouteRejectsEntireInvalidBatch(t *testing.T) {
 			Route(usecase, httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
 
 			require.Equal(t, http.StatusBadRequest, recorder.Code)
-			require.JSONEq(t, `{"error":"invalid request"}`, recorder.Body.String())
+			require.Contains(t, recorder.Body.String(), `"error":"invalid request"`)
+			require.Contains(t, recorder.Body.String(), `"detail":`)
 		})
 	}
 }

@@ -43,17 +43,21 @@ func Route(usecase Usecase, respond httpout.Responder, log logger.Logger, cfg Co
 func (h handler) uploadFiles(w http.ResponseWriter, r *http.Request) {
 	form, err := h.readForm(w, r)
 	if err != nil {
+		var maxBytes *http.MaxBytesError
+		if errors.Is(err, errs.TooLarge) || errors.As(err, &maxBytes) {
+			err = &errs.RequestError{Cause: errs.TooLarge, Detail: fmt.Sprintf("Общий размер запроса превышает допустимый предел (%d байт). Разделите файлы на несколько загрузок.", h.cfg.MaxBodyBytes)}
+		}
 		h.respond.Error(w, r, err)
 		return
 	}
 	defer h.removeForm(form)
 	headers := form.File["files"]
 	if len(form.Value) != 0 || len(form.File) != 1 || len(headers) == 0 {
-		h.respond.Error(w, r, fmt.Errorf("%w: expected file parts in the files field", errs.InvalidInput))
+		h.respond.Error(w, r, &errs.RequestError{Cause: errs.InvalidInput, Detail: "Выберите хотя бы один файл и передайте его в поле files."})
 		return
 	}
 	if len(headers) > h.cfg.MaxFiles {
-		h.respond.Error(w, r, fmt.Errorf("%w: too many files", errs.InvalidInput))
+		h.respond.Error(w, r, &errs.RequestError{Cause: errs.InvalidInput, Detail: fmt.Sprintf("За один запрос можно загрузить до %d файлов.", h.cfg.MaxFiles)})
 		return
 	}
 	in := Input{Files: make([]Part, len(headers))}

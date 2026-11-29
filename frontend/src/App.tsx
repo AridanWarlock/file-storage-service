@@ -1,99 +1,31 @@
-import { useCallback, useEffect, useState } from 'react'
-import type { SubmitEvent } from 'react'
-import { deleteFiles, errorMessage, listFiles, uploadFiles } from './api'
-import type { FilePage, UploadResult } from './api'
-import { FileTable } from './FileTable'
-
-const pageSize = 50
-const uploadStatus: Record<UploadResult['status'], string> = {
-  loaded: 'Загружен',
-  uploading: 'Обрабатывается',
-  failed: 'Ошибка загрузки',
-}
+import { useState } from 'react'
+import { FolderOpen, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { FileTable } from './components/FileTable'
+import { Pagination } from './components/Pagination'
+import { UploadPanel } from './components/UploadPanel'
+import { deleteFiles, errorMessage } from './files/api'
+import { useFiles } from './files/useFiles'
 
 export function App() {
-  const [page, setPage] = useState<FilePage>({ data: [], total: 0 })
-  const [offset, setOffset] = useState(0)
-  const [loading, setLoading] = useState(true)
-  const [listError, setListError] = useState('')
-  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const files = useFiles()
+  const [search, setSearch] = useState('')
   const [action, setAction] = useState<'upload' | 'delete' | null>(null)
-  const [uploadResults, setUploadResults] = useState<UploadResult[]>([])
-  const [uploadError, setUploadError] = useState('')
-  const [deleteMessage, setDeleteMessage] = useState('')
+  const [notice, setNotice] = useState('')
   const [deleteError, setDeleteError] = useState('')
-
-  const reload = useCallback(async (nextOffset: number, signal?: AbortSignal) => {
-    setLoading(true)
-    setListError('')
-    try {
-      let next = await listFiles(pageSize, nextOffset, signal)
-      if (nextOffset > 0 && next.data.length === 0) {
-        nextOffset = Math.floor(Math.max(0, next.total - 1) / pageSize) * pageSize
-        next = await listFiles(pageSize, nextOffset, signal)
-      }
-      if (signal?.aborted) return
-      setPage(next)
-      setOffset(nextOffset)
-      setSelected((current) => new Set(next.data.filter((file) => current.has(file.id)).map((file) => file.id)))
-    } catch (error) {
-      if (!signal?.aborted) setListError(errorMessage(error))
-    } finally {
-      if (!signal?.aborted) setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void reload(0, controller.signal)
-    return () => controller.abort()
-  }, [reload])
-
-  function toggle(id: number) {
-    setSelected((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  function navigate(nextOffset: number) {
-    setSelected(new Set())
-    void reload(nextOffset)
-  }
-
-  async function upload(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = event.currentTarget
-    const files = new FormData(form).getAll('files') as File[]
-    setAction('upload')
-    setUploadResults([])
-    setUploadError('')
-    try {
-      setUploadResults(await uploadFiles(files))
-      form.reset()
-      await reload(0)
-    } catch (error) {
-      setUploadError(errorMessage(error))
-    } finally {
-      setAction(null)
-    }
-  }
+  const busy = files.loading || action !== null
 
   async function removeSelected() {
-    if (!window.confirm('Удалить выбранные файлы?')) return
-
+    if (!window.confirm(`Удалить выбранные файлы (${files.selected.length})?`)) return
     setAction('delete')
-    setDeleteMessage('')
+    setNotice('')
     setDeleteError('')
     try {
-      const results = await deleteFiles([...selected])
+      const results = await deleteFiles(files.selected)
       const count = results.filter((result) => result.deleted).length
       const missing = results.length - count
-      setDeleteMessage(`В очереди на удаление: ${count}.${missing ? ` Файлов уже нет: ${missing}.` : ''}`)
-      setSelected(new Set())
-      await reload(offset)
+      setNotice(`В очереди на удаление: ${count}.${missing ? ` Файлов уже нет: ${missing}.` : ''}`)
+      files.clearSelection()
+      files.refresh()
     } catch (error) {
       setDeleteError(errorMessage(error))
     } finally {
@@ -101,79 +33,45 @@ export function App() {
     }
   }
 
-  const busy = action !== null || loading
-
   return (
-    <main className="container">
-      <h1>Хранилище файлов</h1>
+    <main className="container workspace">
+      <header className="page-heading"><span className="brand"><FolderOpen size={24} /></span><h1>Хранилище файлов</h1></header>
+      <UploadPanel busy={action === 'upload'} disabled={busy} onBusy={(active) => setAction(active ? 'upload' : null)}
+        onUploaded={() => files.pageNumber === 1 ? files.refresh() : files.openPage(1)} />
 
-      <article aria-labelledby="upload-title">
-        <h2 id="upload-title">Загрузка файлов</h2>
-        <form onSubmit={upload}>
-          <label htmlFor="files">Выберите один или несколько файлов</label>
-          <div className="upload-controls">
-            <input id="files" name="files" type="file" multiple required disabled={busy} />
-            <button type="submit" disabled={busy} aria-busy={action === 'upload'}>
-              {action === 'upload' ? 'Загружаем…' : 'Загрузить'}
-            </button>
-          </div>
-        </form>
-        {uploadError && <p className="error" role="alert">{uploadError}</p>}
-        {uploadResults.length > 0 && (
-          <ul aria-label="Результат загрузки" aria-live="polite" className="upload-results">
-            {uploadResults.map((result, index) => (
-              <li key={index} className={result.status === 'failed' ? 'error' : undefined}>
-                <strong>{result.fileName}</strong> · {uploadStatus[result.status]}
-              </li>
-            ))}
-          </ul>
-        )}
-      </article>
-
-      <section aria-labelledby="files-title">
-        <div className="list-heading">
-          <h2 id="files-title">Файлы</h2>
+      <section className="panel file-panel" aria-labelledby="files-title" aria-busy={files.loading}>
+        <div className="toolbar">
+          <h2 id="files-title">Файлы <small className="count">{files.page.total}</small></h2>
+          <form className="search" role="search" onSubmit={(event) => { event.preventDefault(); files.find(search) }}>
+            <input type="search" aria-label="Поиск по имени файла" placeholder="Поиск по имени" value={search}
+              onChange={(event) => setSearch(event.target.value)} />
+            {search && <button type="button" className="icon-button" aria-label="Сбросить поиск" disabled={busy}
+              onClick={() => { setSearch(''); files.find('') }}><X size={15} /></button>}
+            <button type="submit" className="icon-button" aria-label="Найти" disabled={busy}><Search size={17} /></button>
+          </form>
           <div className="actions">
-            <button type="button" className="secondary outline" disabled={busy} onClick={() => void reload(offset)}>
-              Обновить список
-            </button>
-            <button
-              type="button"
-              className="contrast outline"
-              disabled={busy || selected.size === 0}
-              onClick={() => void removeSelected()}
-              aria-busy={action === 'delete'}
-            >
-              Удалить выбранные{selected.size > 0 ? ` (${selected.size})` : ''}
+            <button type="button" className="icon-button" aria-label="Обновить список" title="Обновить список"
+              disabled={busy} onClick={files.refresh}><RefreshCw size={16} /></button>
+            <button type="button" className="danger outline" aria-busy={action === 'delete'}
+              disabled={busy || files.selected.length === 0} onClick={() => void removeSelected()}>
+              <Trash2 size={16} /> Удалить{files.selected.length > 0 ? ` (${files.selected.length})` : ''}
             </button>
           </div>
         </div>
 
-        {deleteMessage && <p role="status">{deleteMessage}</p>}
-        {deleteError && <p className="error" role="alert">{deleteError}</p>}
-        {listError && <p className="error" role="alert">{listError}</p>}
-        {loading && page.data.length === 0 && <p role="status">Загружаем список…</p>}
-        {!loading && !listError && page.data.length === 0 && <p role="status">Файлов пока нет.</p>}
-
-        {page.data.length > 0 && (
-          <>
-            <FileTable files={page.data} selected={selected} disabled={busy} onToggle={toggle} />
-            <nav className="pagination" aria-label="Страницы списка">
-              <span>{offset + 1}–{offset + page.data.length} из {page.total}</span>
-              {page.total > pageSize && (
-                <div className="actions">
-                  <button type="button" className="secondary outline" disabled={busy || offset === 0}
-                    onClick={() => navigate(Math.max(0, offset - pageSize))}>
-                    Назад
-                  </button>
-                  <button type="button" className="secondary outline" disabled={busy || offset + pageSize >= page.total}
-                    onClick={() => navigate(offset + pageSize)}>
-                    Далее
-                  </button>
-                </div>
-              )}
-            </nav>
-          </>
+        {notice && <p className="notice" role="status">{notice}</p>}
+        {(deleteError || files.error) && <p className="notice error" role="alert">{deleteError || files.error}</p>}
+        {files.page.data.length > 0
+          ? <FileTable files={files.page.data} selected={files.selected} disabled={busy} query={files.query}
+              onSort={files.sort} onToggle={files.toggle} />
+          : !files.error && <div className="empty" role="status"><FolderOpen size={25} />
+              {files.loading ? 'Загружаем список…' : files.query.name ? 'По этому имени ничего не найдено.' : 'Файлов пока нет.'}
+            </div>}
+        {files.page.data.length > 0 && (
+          <footer className="list-footer">
+            <small>{files.query.offset + 1}–{files.query.offset + files.page.data.length} из {files.page.total}</small>
+            <Pagination current={files.pageNumber} total={files.pageCount} disabled={busy} onPage={files.openPage} />
+          </footer>
         )}
       </section>
     </main>
