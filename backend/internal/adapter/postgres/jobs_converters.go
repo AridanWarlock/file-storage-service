@@ -19,12 +19,12 @@ func toFileJob(row queries.FileJob) domain.FileJob {
 
 func enqueueFileJobsParams(jobs []domain.FileJob) queries.EnqueueFileJobsParams {
 	params := queries.EnqueueFileJobsParams{
-		StorageIDs:     make([]uuid.UUID, len(jobs)),
+		StorageIds:     make([]uuid.UUID, len(jobs)),
 		Operations:     make([]string, len(jobs)),
 		AvailableTimes: make([]time.Time, len(jobs)),
 	}
 	for i, job := range jobs {
-		params.StorageIDs[i] = job.StorageID()
+		params.StorageIds[i] = job.StorageID()
 		params.Operations[i] = string(job.Operation())
 		params.AvailableTimes[i] = job.AvailableAt()
 	}

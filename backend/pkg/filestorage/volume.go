@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"os"
 
 	"github.com/google/uuid"
@@ -50,11 +49,9 @@ func (s *Storage) Write(ctx context.Context, id uuid.UUID, input io.Reader, expe
 	}
 	defer func() { err = errors.Join(err, file.Close()) }()
 
-	limit := expectedSize
-	if limit < math.MaxInt64 {
-		limit++
-	}
-	reader := io.LimitReader(contextReader{ctx: ctx, reader: input}, limit)
+	input = contextReader{ctx: ctx, reader: input}
+	// Keep one excess byte so recovery rejects an oversized file as well.
+	reader := io.MultiReader(io.LimitReader(input, expectedSize), io.LimitReader(input, 1))
 	size, err := io.Copy(file, reader)
 	if err != nil {
 		return fmt.Errorf("write stored file: %w", err)

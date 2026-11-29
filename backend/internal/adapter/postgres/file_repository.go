@@ -18,26 +18,25 @@ func (r *Repository) ListFileMeta(ctx context.Context, query domain.FileQuery, p
 	filter := queries.CountFileMetaParams{
 		State:        string(domain.FileLoaded),
 		NameContains: query.Filter.NameContains,
-		MIMEType:     query.Filter.MIMEType,
+		MimeType:     query.Filter.MIMEType,
 		UploadedFrom: query.Filter.From,
 		UploadedTo:   query.Filter.To,
 	}
 	var total int64
-	var rows []queries.FileMeta
+	var rows []queries.FileMetadatum
 	err := r.pool.ReadSnapshot(ctx, func(ctx context.Context) error {
-		q := r.queries(ctx)
 		var err error
-		total, err = q.CountFileMeta(ctx, filter)
+		total, err = r.queries.CountFileMeta(ctx, filter)
 		if err != nil {
 			return fmt.Errorf("count file metadata: %w", poolx.Translate(err))
 		}
 		if int64(page.Offset()) >= total {
 			return nil
 		}
-		rows, err = q.ListFileMeta(ctx, queries.ListFileMetaParams{
+		rows, err = r.queries.ListFileMeta(ctx, queries.ListFileMetaParams{
 			State:        filter.State,
 			NameContains: filter.NameContains,
-			MIMEType:     filter.MIMEType,
+			MimeType:     filter.MimeType,
 			UploadedFrom: filter.UploadedFrom,
 			UploadedTo:   filter.UploadedTo,
 			SortBy:       string(query.Sort),
@@ -57,9 +56,7 @@ func (r *Repository) ListFileMeta(ctx context.Context, query domain.FileQuery, p
 }
 
 func (r *Repository) GetFileMetaByID(ctx context.Context, id int64) (domain.FileMeta, error) {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	row, err := r.queries(ctx).GetFileMetaByID(ctx, queries.GetFileMetaByIDParams{
+	row, err := r.queries.GetFileMetaByID(ctx, queries.GetFileMetaByIDParams{
 		ID:    id,
 		State: string(domain.FileLoaded),
 	})
@@ -70,9 +67,7 @@ func (r *Repository) GetFileMetaByID(ctx context.Context, id int64) (domain.File
 }
 
 func (r *Repository) GetFileMetaByStorageID(ctx context.Context, id uuid.UUID) (domain.FileMeta, error) {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	row, err := r.queries(ctx).GetFileMetaByStorageID(ctx, id)
+	row, err := r.queries.GetFileMetaByStorageID(ctx, id)
 	if err != nil {
 		return domain.FileMeta{}, fmt.Errorf("read file metadata by storage ID: %w", poolx.Translate(err))
 	}
@@ -80,9 +75,7 @@ func (r *Repository) GetFileMetaByStorageID(ctx context.Context, id uuid.UUID) (
 }
 
 func (r *Repository) CreateFileMeta(ctx context.Context, file domain.FileMeta) (domain.FileMeta, error) {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	row, err := r.queries(ctx).CreateFileMeta(ctx, createFileMetaParams(file))
+	row, err := r.queries.CreateFileMeta(ctx, createFileMetaParams(file))
 	if err != nil {
 		return domain.FileMeta{}, fmt.Errorf("create file metadata: %w", poolx.Translate(err))
 	}
@@ -90,10 +83,8 @@ func (r *Repository) CreateFileMeta(ctx context.Context, file domain.FileMeta) (
 }
 
 func (r *Repository) MarkFilesToDelete(ctx context.Context, ids []int64) ([]uuid.UUID, error) {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	storageIDs, err := r.queries(ctx).MarkFilesToDelete(ctx, queries.MarkFilesToDeleteParams{
-		IDs:          ids,
+	storageIDs, err := r.queries.MarkFilesToDelete(ctx, queries.MarkFilesToDeleteParams{
+		Ids:          ids,
 		CurrentState: string(domain.FileLoaded),
 		NextState:    string(domain.FileToDelete),
 	})
@@ -104,9 +95,7 @@ func (r *Repository) MarkFilesToDelete(ctx context.Context, ids []int64) ([]uuid
 }
 
 func (r *Repository) MarkFileLoaded(ctx context.Context, id uuid.UUID) error {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	count, err := r.queries(ctx).MarkFileLoaded(ctx, queries.MarkFileLoadedParams{
+	count, err := r.queries.MarkFileLoaded(ctx, queries.MarkFileLoadedParams{
 		StorageID:    id,
 		CurrentState: string(domain.FileUploading),
 		NextState:    string(domain.FileLoaded),
@@ -121,9 +110,7 @@ func (r *Repository) MarkFileLoaded(ctx context.Context, id uuid.UUID) error {
 }
 
 func (r *Repository) DeleteFileMetaByStorageIDAndState(ctx context.Context, id uuid.UUID, state domain.FileState) error {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	if err := r.queries(ctx).DeleteFileMetaByStorageIDAndState(ctx, queries.DeleteFileMetaByStorageIDAndStateParams{
+	if err := r.queries.DeleteFileMetaByStorageIDAndState(ctx, queries.DeleteFileMetaByStorageIDAndStateParams{
 		StorageID: id,
 		State:     string(state),
 	}); err != nil {

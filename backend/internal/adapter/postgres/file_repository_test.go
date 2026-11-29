@@ -67,7 +67,7 @@ func integrationRepository(t *testing.T) *Repository {
 	pool, err := poolx.New(ctx, poolx.Config{ConnectionString: repoURL.String(), Timeout: 5 * time.Second})
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
-	return &Repository{pool: pool}
+	return &Repository{pool: pool, queries: queries.New(pool)}
 }
 
 func TestFileStatesAndOffsetPagination(t *testing.T) {
@@ -119,7 +119,7 @@ func TestFileStatesAndOffsetPagination(t *testing.T) {
 		}
 	}
 
-	_, err = repo.pool.Executor(ctx).Exec(ctx, "ALTER TABLE file_jobs ADD CHECK (operation <> 'delete')")
+	_, err = repo.pool.Exec(ctx, "ALTER TABLE file_jobs ADD CHECK (operation <> 'delete')")
 	require.NoError(t, err)
 	err = repo.InTransaction(ctx, func(ctx context.Context) error {
 		ids, err := repo.MarkFilesToDelete(ctx, []int64{first.ID(), second.ID()})
@@ -162,7 +162,7 @@ func TestJobLeaseAndParallelClaims(t *testing.T) {
 	require.Len(t, a.jobs, 1)
 	require.Len(t, b.jobs, 1)
 	require.ElementsMatch(t, ids, []uuid.UUID{a.jobs[0].StorageID(), b.jobs[0].StorageID()})
-	_, err := repo.pool.Executor(ctx).Exec(ctx, "UPDATE file_jobs SET available_at = now()")
+	_, err := repo.pool.Exec(ctx, "UPDATE file_jobs SET available_at = now()")
 	require.NoError(t, err)
 	reclaimed, err := repo.ClaimFileJobs(ctx, 2)
 	require.NoError(t, err)
@@ -178,9 +178,9 @@ func TestJobLeaseAndParallelClaims(t *testing.T) {
 
 func TestFileRowPanicsOnInvalidPersistedFile(t *testing.T) {
 	t.Parallel()
-	row := queries.FileMeta{
+	row := queries.FileMetadatum{
 		ID: 1, OriginalFileName: "document.pdf", StoredFileName: uuid.New(),
-		FileSize: 1, MIMEType: "invalid", UploadDate: time.Now(), State: string(domain.FileLoaded),
+		FileSize: 1, MimeType: "invalid", UploadDate: time.Now(), State: string(domain.FileLoaded),
 	}
 	require.Panics(t, func() { toFileMeta(row) })
 }

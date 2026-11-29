@@ -10,13 +10,6 @@ type PageLimit uint64
 
 const MaxPageLimit PageLimit = 1000
 
-type Order string
-
-const (
-	Asc  Order = "asc"
-	Desc Order = "desc"
-)
-
 func (l PageLimit) Validate() error {
 	if l == 0 || l > MaxPageLimit {
 		return fmt.Errorf("%w: limit must be between 1 and %d", errs.InvalidInput, MaxPageLimit)

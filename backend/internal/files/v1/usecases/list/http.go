@@ -93,7 +93,7 @@ func queryInput(raw string) (Input, error) {
 	if err != nil {
 		return Input{}, err
 	}
-	offset, err := httpin.ParseUint(values, paramOffset, 63)
+	offset, err := httpin.ParseInt64(values, paramOffset)
 	if err != nil {
 		return Input{}, err
 	}

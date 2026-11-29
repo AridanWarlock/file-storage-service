@@ -41,7 +41,7 @@ func (q *Queries) ClaimFileJobs(ctx context.Context, arg ClaimFileJobsParams) ([
 		return nil, err
 	}
 	defer rows.Close()
-	var items []FileJob
+	items := []FileJob{}
 	for rows.Next() {
 		var i FileJob
 		if err := rows.Scan(
@@ -78,13 +78,13 @@ SELECT
 `
 
 type EnqueueFileJobsParams struct {
-	StorageIDs     []uuid.UUID
+	StorageIds     []uuid.UUID
 	Operations     []string
 	AvailableTimes []time.Time
 }
 
 func (q *Queries) EnqueueFileJobs(ctx context.Context, arg EnqueueFileJobsParams) error {
-	_, err := q.db.Exec(ctx, enqueueFileJobs, arg.StorageIDs, arg.Operations, arg.AvailableTimes)
+	_, err := q.db.Exec(ctx, enqueueFileJobs, arg.StorageIds, arg.Operations, arg.AvailableTimes)
 	return err
 }
 

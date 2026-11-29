@@ -20,18 +20,14 @@ import (
 const fileJobLease = 30 * time.Second
 
 func (r *Repository) EnqueueFileJobs(ctx context.Context, jobs []domain.FileJob) error {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	if err := r.queries(ctx).EnqueueFileJobs(ctx, enqueueFileJobsParams(jobs)); err != nil {
+	if err := r.queries.EnqueueFileJobs(ctx, enqueueFileJobsParams(jobs)); err != nil {
 		return fmt.Errorf("enqueue file jobs: %w", poolx.Translate(err))
 	}
 	return nil
 }
 
 func (r *Repository) ExpediteUpload(ctx context.Context, id uuid.UUID) error {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	if err := r.queries(ctx).ExpediteUpload(ctx, queries.ExpediteUploadParams{
+	if err := r.queries.ExpediteUpload(ctx, queries.ExpediteUploadParams{
 		StorageID: id,
 		Operation: string(domain.FileRecoverUpload),
 	}); err != nil {
@@ -41,9 +37,7 @@ func (r *Repository) ExpediteUpload(ctx context.Context, id uuid.UUID) error {
 }
 
 func (r *Repository) ClaimFileJobs(ctx context.Context, limit core.PageLimit) ([]domain.FileJob, error) {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	rows, err := r.queries(ctx).ClaimFileJobs(ctx, queries.ClaimFileJobsParams{
+	rows, err := r.queries.ClaimFileJobs(ctx, queries.ClaimFileJobsParams{
 		BatchSize:    int64(limit),
 		LeaseSeconds: fileJobLease.Seconds(),
 		Token:        uuid.New(),
@@ -55,9 +49,7 @@ func (r *Repository) ClaimFileJobs(ctx context.Context, limit core.PageLimit) ([
 }
 
 func (r *Repository) LockFileJob(ctx context.Context, id uuid.UUID, token *uuid.UUID) (bool, error) {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	_, err := r.queries(ctx).LockFileJob(ctx, queries.LockFileJobParams{StorageID: id, Token: token})
+	_, err := r.queries.LockFileJob(ctx, queries.LockFileJobParams{StorageID: id, Token: token})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -68,9 +60,7 @@ func (r *Repository) LockFileJob(ctx context.Context, id uuid.UUID, token *uuid.
 }
 
 func (r *Repository) DeleteFileJob(ctx context.Context, id uuid.UUID) error {
-	ctx, cancel := r.pool.QueryContext(ctx)
-	defer cancel()
-	if err := r.queries(ctx).DeleteFileJob(ctx, id); err != nil {
+	if err := r.queries.DeleteFileJob(ctx, id); err != nil {
 		return fmt.Errorf("delete file job: %w", poolx.Translate(err))
 	}
 	return nil

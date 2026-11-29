@@ -4,7 +4,8 @@ formatter: gofmt
 pkgname: '{{.SrcPackageName}}'
 template: testify
 packages:
-  filestorage/internal/files/v1:
+  filestorage:
     config:
       recursive: true
-      include-interface-regex: '^(Postgres|Storage|Usecase)$'
+      all: true
+      include-auto-generated: true

@@ -2,7 +2,7 @@
 // github.com/vektra/mockery
 // template: testify
 
-package jobs
+package maintenance
 
 import (
 	"context"

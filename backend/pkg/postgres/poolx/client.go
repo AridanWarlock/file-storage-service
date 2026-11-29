@@ -23,7 +23,7 @@ type Config struct {
 	TracerProvider   trace.TracerProvider
 }
 
-type Executor interface {
+type executor interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
@@ -66,8 +66,29 @@ func newClient(ctx context.Context, pool *pgxpool.Pool, timeout time.Duration) (
 	return &Client{pool: pool, timeout: timeout}, nil
 }
 
-func (c *Client) QueryContext(ctx context.Context) (context.Context, context.CancelFunc) {
+func (c *Client) queryContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, c.timeout)
+}
+
+func (c *Client) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
+	ctx, cancel := c.queryContext(ctx)
+	defer cancel()
+	return c.executor(ctx).Exec(ctx, sql, args...)
+}
+
+func (c *Client) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	ctx, cancel := c.queryContext(ctx)
+	rows, err := c.executor(ctx).Query(ctx, sql, args...)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	return timedRows{Rows: rows, cancel: cancel}, nil
+}
+
+func (c *Client) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	ctx, cancel := c.queryContext(ctx)
+	return timedRow{Row: c.executor(ctx).QueryRow(ctx, sql, args...), cancel: cancel}
 }
 
 func Translate(err error) error {
@@ -88,4 +109,32 @@ func Translate(err error) error {
 
 func (c *Client) Close() {
 	c.pool.Close()
+}
+
+type timedRows struct {
+	pgx.Rows
+	cancel context.CancelFunc
+}
+
+func (r timedRows) Close() {
+	defer r.cancel()
+	r.Rows.Close()
+}
+
+func (r timedRows) Next() bool {
+	if r.Rows.Next() {
+		return true
+	}
+	r.cancel()
+	return false
+}
+
+type timedRow struct {
+	pgx.Row
+	cancel context.CancelFunc
+}
+
+func (r timedRow) Scan(dest ...any) error {
+	defer r.cancel()
+	return r.Row.Scan(dest...)
 }

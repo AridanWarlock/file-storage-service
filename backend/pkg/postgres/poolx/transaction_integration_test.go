@@ -25,13 +25,13 @@ func TestTransactionDoesNotLeakAcrossClients(t *testing.T) {
 
 	require.PanicsWithValue(t, "nested PostgreSQL transaction", func() {
 		_ = writer.InTransaction(ctx, func(txCtx context.Context) error {
-			_, err := writer.Executor(txCtx).Exec(txCtx, insert, int64(1))
+			_, err := writer.Exec(txCtx, insert, int64(1))
 			require.NoError(t, err)
 
 			var id int64
-			require.NoError(t, writer.Executor(txCtx).QueryRow(txCtx, selectID).Scan(&id))
+			require.NoError(t, writer.QueryRow(txCtx, selectID).Scan(&id))
 			require.EqualValues(t, 1, id)
-			require.ErrorIs(t, reader.Executor(txCtx).QueryRow(txCtx, selectID).Scan(&id), pgx.ErrNoRows)
+			require.ErrorIs(t, reader.QueryRow(txCtx, selectID).Scan(&id), pgx.ErrNoRows)
 
 			return writer.InTransaction(txCtx, func(context.Context) error {
 				t.Fatal("nested transaction callback ran")
@@ -40,14 +40,14 @@ func TestTransactionDoesNotLeakAcrossClients(t *testing.T) {
 		})
 	})
 	var id int64
-	require.ErrorIs(t, writer.Executor(ctx).QueryRow(ctx, selectID).Scan(&id), pgx.ErrNoRows)
+	require.ErrorIs(t, writer.QueryRow(ctx, selectID).Scan(&id), pgx.ErrNoRows)
 
 	err := writer.InTransaction(ctx, func(txCtx context.Context) error {
-		_, err := writer.Executor(txCtx).Exec(txCtx, insert, int64(1))
+		_, err := writer.Exec(txCtx, insert, int64(1))
 		return err
 	})
 	require.NoError(t, err)
-	require.NoError(t, reader.Executor(ctx).QueryRow(ctx, selectID).Scan(&id))
+	require.NoError(t, reader.QueryRow(ctx, selectID).Scan(&id))
 	require.EqualValues(t, 1, id)
 }
 
@@ -59,7 +59,7 @@ func TestCanceledTransactionRollsBack(t *testing.T) {
 	defer cancel()
 
 	err := client.InTransaction(ctx, func(txCtx context.Context) error {
-		if _, err := client.Executor(txCtx).Exec(txCtx, "INSERT INTO "+table+" (id) VALUES (1)"); err != nil {
+		if _, err := client.Exec(txCtx, "INSERT INTO "+table+" (id) VALUES (1)"); err != nil {
 			return err
 		}
 		cancel()
@@ -68,7 +68,7 @@ func TestCanceledTransactionRollsBack(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 
 	var id int64
-	require.ErrorIs(t, client.Executor(t.Context()).QueryRow(t.Context(), "SELECT id FROM "+table).Scan(&id), pgx.ErrNoRows)
+	require.ErrorIs(t, client.QueryRow(t.Context(), "SELECT id FROM "+table).Scan(&id), pgx.ErrNoRows)
 }
 
 func TestDeferredConstraintRejectsCommit(t *testing.T) {
@@ -77,7 +77,7 @@ func TestDeferredConstraintRejectsCommit(t *testing.T) {
 	table := integrationTable(t, client, "id bigint UNIQUE DEFERRABLE INITIALLY DEFERRED")
 
 	err := client.InTransaction(t.Context(), func(ctx context.Context) error {
-		_, err := client.Executor(ctx).Exec(ctx, "INSERT INTO "+table+" (id) VALUES (1), (1)")
+		_, err := client.Exec(ctx, "INSERT INTO "+table+" (id) VALUES (1), (1)")
 		require.NoError(t, err,
 			"deferred constraint is checked at COMMIT")
 		return nil
@@ -88,7 +88,7 @@ func TestDeferredConstraintRejectsCommit(t *testing.T) {
 	require.NotErrorIs(t, err, errs.CommitUnknown)
 
 	var count int64
-	require.NoError(t, client.Executor(t.Context()).QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&count))
+	require.NoError(t, client.QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&count))
 	require.Zero(t, count)
 }
 
@@ -111,17 +111,44 @@ func integrationTable(t *testing.T, client *Client, columns string) string {
 	schema := "fss_poolx_" + hex.EncodeToString(random[:])
 	schemaSQL := pgx.Identifier{schema}.Sanitize()
 	ctx := t.Context()
-	_, err := client.Executor(ctx).Exec(ctx, "CREATE SCHEMA "+schemaSQL)
+	_, err := client.Exec(ctx, "CREATE SCHEMA "+schemaSQL)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if _, err := client.Executor(ctx).Exec(ctx, "DROP SCHEMA "+schemaSQL+" CASCADE"); err != nil {
+		if _, err := client.Exec(ctx, "DROP SCHEMA "+schemaSQL+" CASCADE"); err != nil {
 			t.Errorf("drop test schema: %v", err)
 		}
 	})
 	table := pgx.Identifier{schema, "entries"}.Sanitize()
-	_, err = client.Executor(ctx).Exec(ctx, "CREATE TABLE "+table+" ("+columns+")")
+	_, err = client.Exec(ctx, "CREATE TABLE "+table+" ("+columns+")")
 	require.NoError(t, err)
 	return table
+}
+
+func TestQueryTimeoutWhileReadingRows(t *testing.T) {
+	t.Parallel()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("TEST_DATABASE_URL must point to PostgreSQL")
+	}
+	ctx := t.Context()
+	client, err := New(ctx, Config{ConnectionString: dsn, Timeout: 100 * time.Millisecond})
+	require.NoError(t, err)
+	t.Cleanup(client.Close)
+
+	_, err = client.Exec(ctx, "SELECT pg_sleep(2)")
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+
+	var value int
+	err = client.QueryRow(ctx, "SELECT 1 FROM pg_sleep(2)").Scan(&value)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+
+	rows, err := client.Query(ctx, "SELECT 1 FROM pg_sleep(2)")
+	if err == nil {
+		defer rows.Close()
+		require.False(t, rows.Next())
+		err = rows.Err()
+	}
+	require.ErrorIs(t, err, context.DeadlineExceeded)
 }

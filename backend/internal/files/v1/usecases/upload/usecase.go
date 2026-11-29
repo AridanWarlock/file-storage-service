@@ -48,16 +48,21 @@ func New(postgres Postgres, storage Storage, cfg Config) Usecase {
 }
 
 func (u *usecase) UploadFiles(ctx context.Context, in Input) (Output, error) {
-	if err := in.Validate(u.cfg); err != nil {
+	partErrors, err := in.Validate(u.cfg)
+	if err != nil {
 		return Output{}, err
 	}
 	out := Output{Files: make([]FileResult, 0, len(in.Files))}
-	for _, file := range in.Files {
+	for i, file := range in.Files {
 		if err := ctx.Err(); err != nil {
 			return Output{}, err
 		}
 		file.Name = strings.TrimSpace(file.Name)
-		if err := file.Validate(u.cfg); err != nil {
+		err := file.Validate(u.cfg)
+		if err == nil {
+			err = partErrors[i]
+		}
+		if err != nil {
 			out.Files = append(out.Files, FileResult{Name: file.Name, Err: err})
 			continue
 		}

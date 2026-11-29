@@ -17,12 +17,12 @@ type FileJob struct {
 	Token       *uuid.UUID
 }
 
-type FileMeta struct {
+type FileMetadatum struct {
 	ID               int64
 	OriginalFileName string
 	StoredFileName   uuid.UUID
 	FileSize         int64
-	MIMEType         string
+	MimeType         string
 	UploadDate       time.Time
 	State            string
 }

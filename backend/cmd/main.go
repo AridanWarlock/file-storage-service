@@ -11,7 +11,7 @@ import (
 
 	"filestorage/internal/adapter/postgres"
 	"filestorage/internal/config"
-	"filestorage/internal/files/v1/jobs"
+	"filestorage/internal/files/v1/jobs/maintenance"
 	"filestorage/internal/files/v1/usecases/download"
 	"filestorage/internal/files/v1/usecases/list"
 	"filestorage/internal/files/v1/usecases/recoverupload"
@@ -88,6 +88,6 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 
 	recoverUpload := recoverupload.New(repository, storage)
 	removeContent := removecontent.New(repository, storage)
-	worker := jobs.NewWorker(repository, recoverUpload, removeContent, log)
+	worker := maintenance.NewWorker(repository, recoverUpload, removeContent, log)
 	return lifecycle.Run(ctx, server.Run, worker.Run)
 }

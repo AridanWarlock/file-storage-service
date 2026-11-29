@@ -37,8 +37,7 @@ func MustLoad() Config {
 }
 
 func parse(environment map[string]string) (Config, error) {
-	secret.PrepareEnv(environment, "POSTGRES_PASSWORD")
-	return env.ParseAsWithOptions[Config](env.Options{Environment: environment})
+	return secret.Parse[Config](environment)
 }
 
 func (c Config) Validate() error {

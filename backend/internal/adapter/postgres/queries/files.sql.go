@@ -25,7 +25,7 @@ WHERE state = $1
 type CountFileMetaParams struct {
 	State        string
 	NameContains string
-	MIMEType     string
+	MimeType     string
 	UploadedFrom *time.Time
 	UploadedTo   *time.Time
 }
@@ -34,7 +34,7 @@ func (q *Queries) CountFileMeta(ctx context.Context, arg CountFileMetaParams) (i
 	row := q.db.QueryRow(ctx, countFileMeta,
 		arg.State,
 		arg.NameContains,
-		arg.MIMEType,
+		arg.MimeType,
 		arg.UploadedFrom,
 		arg.UploadedTo,
 	)
@@ -53,27 +53,27 @@ type CreateFileMetaParams struct {
 	OriginalFileName string
 	StoredFileName   uuid.UUID
 	FileSize         int64
-	MIMEType         string
+	MimeType         string
 	UploadDate       time.Time
 	State            string
 }
 
-func (q *Queries) CreateFileMeta(ctx context.Context, arg CreateFileMetaParams) (FileMeta, error) {
+func (q *Queries) CreateFileMeta(ctx context.Context, arg CreateFileMetaParams) (FileMetadatum, error) {
 	row := q.db.QueryRow(ctx, createFileMeta,
 		arg.OriginalFileName,
 		arg.StoredFileName,
 		arg.FileSize,
-		arg.MIMEType,
+		arg.MimeType,
 		arg.UploadDate,
 		arg.State,
 	)
-	var i FileMeta
+	var i FileMetadatum
 	err := row.Scan(
 		&i.ID,
 		&i.OriginalFileName,
 		&i.StoredFileName,
 		&i.FileSize,
-		&i.MIMEType,
+		&i.MimeType,
 		&i.UploadDate,
 		&i.State,
 	)
@@ -106,15 +106,15 @@ type GetFileMetaByIDParams struct {
 	State string
 }
 
-func (q *Queries) GetFileMetaByID(ctx context.Context, arg GetFileMetaByIDParams) (FileMeta, error) {
+func (q *Queries) GetFileMetaByID(ctx context.Context, arg GetFileMetaByIDParams) (FileMetadatum, error) {
 	row := q.db.QueryRow(ctx, getFileMetaByID, arg.ID, arg.State)
-	var i FileMeta
+	var i FileMetadatum
 	err := row.Scan(
 		&i.ID,
 		&i.OriginalFileName,
 		&i.StoredFileName,
 		&i.FileSize,
-		&i.MIMEType,
+		&i.MimeType,
 		&i.UploadDate,
 		&i.State,
 	)
@@ -127,15 +127,15 @@ FROM file_metadata
 WHERE stored_file_name = $1
 `
 
-func (q *Queries) GetFileMetaByStorageID(ctx context.Context, storageID uuid.UUID) (FileMeta, error) {
+func (q *Queries) GetFileMetaByStorageID(ctx context.Context, storageID uuid.UUID) (FileMetadatum, error) {
 	row := q.db.QueryRow(ctx, getFileMetaByStorageID, storageID)
-	var i FileMeta
+	var i FileMetadatum
 	err := row.Scan(
 		&i.ID,
 		&i.OriginalFileName,
 		&i.StoredFileName,
 		&i.FileSize,
-		&i.MIMEType,
+		&i.MimeType,
 		&i.UploadDate,
 		&i.State,
 	)
@@ -165,7 +165,7 @@ LIMIT $9::bigint OFFSET $8::bigint
 type ListFileMetaParams struct {
 	State        string
 	NameContains string
-	MIMEType     string
+	MimeType     string
 	UploadedFrom *time.Time
 	UploadedTo   *time.Time
 	SortBy       string
@@ -174,11 +174,11 @@ type ListFileMetaParams struct {
 	PageLimit    int64
 }
 
-func (q *Queries) ListFileMeta(ctx context.Context, arg ListFileMetaParams) ([]FileMeta, error) {
+func (q *Queries) ListFileMeta(ctx context.Context, arg ListFileMetaParams) ([]FileMetadatum, error) {
 	rows, err := q.db.Query(ctx, listFileMeta,
 		arg.State,
 		arg.NameContains,
-		arg.MIMEType,
+		arg.MimeType,
 		arg.UploadedFrom,
 		arg.UploadedTo,
 		arg.SortBy,
@@ -190,15 +190,15 @@ func (q *Queries) ListFileMeta(ctx context.Context, arg ListFileMetaParams) ([]F
 		return nil, err
 	}
 	defer rows.Close()
-	var items []FileMeta
+	items := []FileMetadatum{}
 	for rows.Next() {
-		var i FileMeta
+		var i FileMetadatum
 		if err := rows.Scan(
 			&i.ID,
 			&i.OriginalFileName,
 			&i.StoredFileName,
 			&i.FileSize,
-			&i.MIMEType,
+			&i.MimeType,
 			&i.UploadDate,
 			&i.State,
 		); err != nil {
@@ -241,17 +241,17 @@ RETURNING stored_file_name
 
 type MarkFilesToDeleteParams struct {
 	NextState    string
-	IDs          []int64
+	Ids          []int64
 	CurrentState string
 }
 
 func (q *Queries) MarkFilesToDelete(ctx context.Context, arg MarkFilesToDeleteParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, markFilesToDelete, arg.NextState, arg.IDs, arg.CurrentState)
+	rows, err := q.db.Query(ctx, markFilesToDelete, arg.NextState, arg.Ids, arg.CurrentState)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []uuid.UUID
+	items := []uuid.UUID{}
 	for rows.Next() {
 		var stored_file_name uuid.UUID
 		if err := rows.Scan(&stored_file_name); err != nil {

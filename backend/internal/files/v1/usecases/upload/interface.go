@@ -2,7 +2,10 @@ package upload
 
 import (
 	"context"
+	"fmt"
 	"io"
+
+	"github.com/go-playground/validator/v10"
 
 	"filestorage/internal/domain"
 	"filestorage/pkg/errs"
@@ -13,18 +16,36 @@ type Part struct {
 	Name    string    `validate:"required"`
 	Size    int64     `validate:"gt=0"`
 	Content io.Reader `validate:"required"`
-	Err     error
+	Err     error     `validate:"-"`
 }
 
 type Input struct {
-	Files []Part `validate:"required,min=1"`
+	Files []Part `validate:"required,min=1,dive"`
 }
 
-func (in Input) Validate(cfg Config) error {
+func (in Input) Validate(cfg Config) (map[int]error, error) {
 	if len(in.Files) > cfg.MaxFiles {
-		return errs.TooLarge
+		return nil, errs.TooLarge
 	}
-	return validate.CheckStruct(in)
+	err := validate.V.Struct(in)
+	if err == nil {
+		return nil, nil
+	}
+	failures, ok := err.(validator.ValidationErrors)
+	if !ok {
+		return nil, validate.Check(err)
+	}
+	partErrors := make(map[int]error)
+	for _, failure := range failures {
+		var index int
+		if _, err := fmt.Sscanf(failure.StructNamespace(), "Input.Files[%d]", &index); err != nil {
+			return nil, validate.Check(failure)
+		}
+		if partErrors[index] == nil {
+			partErrors[index] = validate.Check(failure)
+		}
+	}
+	return partErrors, nil
 }
 
 func (p Part) Validate(cfg Config) error {
@@ -34,7 +55,7 @@ func (p Part) Validate(cfg Config) error {
 	if p.Size > cfg.MaxFileBytes {
 		return errs.TooLarge
 	}
-	return validate.CheckStruct(p)
+	return nil
 }
 
 type FileResult struct {
