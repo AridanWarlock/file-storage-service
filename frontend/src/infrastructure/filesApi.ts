@@ -53,6 +53,7 @@ export async function uploadFiles(files: File[], onProgress: (percent: number) =
   }
   return new Promise<UploadResult[]>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
+    xhr.upload.onloadstart = () => onProgress(0)
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(Math.floor(100 * event.loaded / event.total))
     }

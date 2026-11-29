@@ -14,7 +14,7 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
   const input = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<File[]>([])
   const { viewport, hint, update } = useScrollHint<HTMLUListElement>(files.length)
-  const [progress, setProgress] = useState(0)
+  const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<Notice | null>(null)
   const dismiss = useCallback(() => setError(null), [])
 
@@ -26,10 +26,11 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
 
   async function upload() {
     onBusy(true)
-    setError(null)
-    setProgress(0)
     try {
-      const results = await uploadFiles(files, setProgress)
+      const results = await uploadFiles(files, (percent) => {
+        setError(null)
+        setProgress(percent)
+      })
       const loaded = results.filter((file) => file.status === 'loaded').length
       const pending = results.filter((file) => file.status === 'uploading').length
       const failed = results.filter((file) => file.status === 'failed')
@@ -43,8 +44,10 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
         error: failed.length > 0,
       })
     } catch (error) {
-      setError({ text: errorMessage(error), error: true })
+      const text = errorMessage(error)
+      setError((current) => current?.text === text ? current : { text, error: true })
     } finally {
+      setProgress(null)
       onBusy(false)
     }
   }
@@ -71,6 +74,7 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
               onChange={(event) => {
                 const added = Array.from(event.currentTarget.files ?? [])
                 setFiles((current) => [...current, ...added])
+                if (added.length) setError(null)
                 event.currentTarget.value = ''
               }} />
             {files.length > 0 && (
@@ -81,7 +85,10 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
                       <FileText size={17} aria-hidden="true" />
                       <span className="truncate" title={file.name}>{file.name}</span>
                       <button type="button" className="icon-button" disabled={busy} aria-label={`Убрать ${file.name}`}
-                        onClick={() => setFiles((current) => current.filter((_, position) => position !== index))}><X size={15} /></button>
+                        onClick={() => {
+                          setFiles((current) => current.filter((_, position) => position !== index))
+                          setError(null)
+                        }}><X size={15} /></button>
                     </li>
                   ))}
                 </ul>
@@ -90,15 +97,17 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
                   : <><Check size={17} /> Вы посмотрели весь список</>}</p>}
               </div>
             )}
-            {busy && (
-              <div className="upload-progress">
-                <label htmlFor="upload-progress">{progress < 100 ? 'Отправляем файлы' : 'Сервер сохраняет файлы'} <span>{progress}%</span></label>
-                <progress id="upload-progress" max={100} value={progress} />
-              </div>
-            )}
             <footer className="upload-actions">
-              <button type="button" className="secondary outline" disabled={busy} onClick={() => input.current?.click()}><FilePlus size={16} /> Добавить файлы</button>
-              <button type="submit" disabled={busy || files.length === 0} aria-busy={busy}><Upload size={16} /> Загрузить{files.length ? ` (${files.length})` : ''}</button>
+              <div className="upload-buttons" data-sending={progress !== null}>
+                <button type="button" className="secondary outline" disabled={busy} onClick={() => input.current?.click()}><FilePlus size={16} /> Добавить файлы</button>
+                <button type="submit" disabled={files.length === 0} aria-disabled={busy || undefined}><Upload size={16} /> Загрузить{files.length ? ` (${files.length})` : ''}</button>
+              </div>
+              {progress !== null && (
+                <div className="upload-progress">
+                  <label htmlFor="upload-progress">{progress < 100 ? 'Отправляем файлы' : 'Сервер сохраняет файлы'} <span>{progress}%</span></label>
+                  <progress id="upload-progress" max={100} value={progress} />
+                </div>
+              )}
             </footer>
           </form>
         </article>
