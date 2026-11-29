@@ -7,6 +7,7 @@ import { Toast } from '../../shared/Toast'
 import type { Notice } from '../../shared/Toast'
 import './upload.css'
 import { useScrollHint } from './useScrollHint'
+import { uploadProblem } from './uploadValidation'
 
 interface UploadPanelProps {
   uploadFiles: FilesGateway['upload']
@@ -63,18 +64,27 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
     setError(null)
   }
 
+  function reportError(text: string) {
+    setError((current) => current?.text === text ? current : { text, error: true })
+  }
+
   async function upload() {
+    const batch = files.map((entry) => entry.file)
+    const problem = uploadProblem(batch)
+    if (problem) {
+      reportError(problem)
+      return
+    }
     onBusy(true)
     try {
-      const results = await uploadFiles(files.map((entry) => entry.file), (percent) => {
+      const results = await uploadFiles(batch, (percent) => {
         setError(null)
         setProgress(percent)
       })
       dialog.current?.close()
       onUploaded(uploadNotice(results))
     } catch (error) {
-      const text = errorMessage(error)
-      setError((current) => current?.text === text ? current : { text, error: true })
+      reportError(errorMessage(error))
     } finally {
       setProgress(null)
       onBusy(false)
@@ -127,8 +137,11 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
               </div>
               {progress !== null && (
                 <div className="upload-progress">
-                  <label htmlFor="upload-progress">{progress < 100 ? 'Отправляем файлы' : 'Сервер сохраняет файлы'} <span>{progress}%</span></label>
-                  <progress id="upload-progress" max={100} value={progress} />
+                  <label htmlFor="upload-progress">
+                    {progress < 100 ? 'Отправляем файлы' : 'Ждём ответа сервера'}
+                    {progress < 100 && <span>{progress}%</span>}
+                  </label>
+                  <progress id="upload-progress" max={100} value={progress < 100 ? progress : undefined} />
                 </div>
               )}
             </footer>

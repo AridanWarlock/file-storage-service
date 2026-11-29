@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { ArrowDown, ArrowUp, ChevronsDown, ChevronsLeftRight, Download, FileText, FolderOpen, LoaderCircle } from 'lucide-react'
 import './table.css'
+import { formatFileSize } from '../../shared/formatFileSize'
 import type { FileMeta, FileQuery, SortField } from './model'
 import { useScrollHint } from './useScrollHint'
 
@@ -9,18 +10,6 @@ const dateFormat = new Intl.DateTimeFormat('ru-RU', {
   timeStyle: 'short',
 })
 const fullDateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full', timeStyle: 'long' })
-const sizeFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
-
-function formatSize(bytes: number) {
-  const units = ['Б', 'КиБ', 'МиБ', 'ГиБ', 'ТиБ']
-  let value = bytes
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit++
-  }
-  return `${sizeFormat.format(value)} ${units[unit]}`
-}
 
 interface FileTableProps {
   files: readonly FileMeta[]
@@ -91,7 +80,7 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
                   />
                 </td>
                 <td><span className="file-name"><FileText aria-hidden="true" size={17} /><span className="truncate" title={file.fileName}>{file.fileName}</span></span></td>
-                <td><span className="truncate" title={`${file.fileSize.toLocaleString('ru-RU')} Б`}>{formatSize(file.fileSize)}</span></td>
+                <td><span className="truncate" title={`${file.fileSize.toLocaleString('ru-RU')} Б`}>{formatFileSize(file.fileSize)}</span></td>
                 <td>
                   <time className="truncate" dateTime={file.uploadDate} title={fullDateFormat.format(new Date(file.uploadDate))}>{dateFormat.format(new Date(file.uploadDate))}</time>
                 </td>
