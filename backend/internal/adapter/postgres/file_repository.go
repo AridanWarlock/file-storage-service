@@ -14,6 +14,14 @@ import (
 	"filestorage/pkg/sliceutils"
 )
 
+func (r *Repository) ListAllFileMeta(ctx context.Context) ([]domain.FileMeta, error) {
+	rows, err := r.queries.ListAllFileMeta(ctx, string(domain.FileLoaded))
+	if err != nil {
+		return nil, fmt.Errorf("list all file metadata: %w", poolx.Translate(err))
+	}
+	return sliceutils.Map(rows, toFileMeta), nil
+}
+
 func (r *Repository) ListFileMeta(ctx context.Context, query domain.FileQuery, page core.Page) ([]domain.FileMeta, int64, error) {
 	filter := queries.CountFileMetaParams{
 		State:        string(domain.FileLoaded),
@@ -82,8 +90,8 @@ func (r *Repository) CreateFileMeta(ctx context.Context, file domain.FileMeta) (
 	return toFileMeta(row), nil
 }
 
-func (r *Repository) MarkFilesToDelete(ctx context.Context, ids []int64) ([]uuid.UUID, error) {
-	storageIDs, err := r.queries.MarkFilesToDelete(ctx, queries.MarkFilesToDeleteParams{
+func (r *Repository) MarkFilesToDelete(ctx context.Context, ids []int64) ([]domain.FileMeta, error) {
+	rows, err := r.queries.MarkFilesToDelete(ctx, queries.MarkFilesToDeleteParams{
 		Ids:          ids,
 		CurrentState: string(domain.FileLoaded),
 		NextState:    string(domain.FileToDelete),
@@ -91,7 +99,7 @@ func (r *Repository) MarkFilesToDelete(ctx context.Context, ids []int64) ([]uuid
 	if err != nil {
 		return nil, fmt.Errorf("mark file metadata for deletion: %w", poolx.Translate(err))
 	}
-	return storageIDs, nil
+	return sliceutils.Map(rows, toFileMeta), nil
 }
 
 func (r *Repository) MarkFileLoaded(ctx context.Context, id uuid.UUID) error {

@@ -54,6 +54,20 @@ func Route(usecase Usecase, respond httpout.Responder) httpsrv.Route {
 	}
 }
 
+func AllRoute(usecase Usecase, respond httpout.Responder) httpsrv.Route {
+	h := handler{usecase: usecase, respond: respond}
+	return httpsrv.Route{Method: http.MethodGet, Path: "/files", Handler: h.listAllFiles}
+}
+
+func (h handler) listAllFiles(w http.ResponseWriter, r *http.Request) {
+	files, err := h.usecase.ListAllFiles(r.Context())
+	if err != nil {
+		h.respond.Error(w, r, err)
+		return
+	}
+	h.respond.JSON(w, r, http.StatusOK, sliceutils.Map(files, toResponse))
+}
+
 func (h handler) listFilesMeta(w http.ResponseWriter, r *http.Request) {
 	in, err := queryInput(r.URL.RawQuery)
 	if err != nil {

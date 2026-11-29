@@ -142,6 +142,41 @@ func (q *Queries) GetFileMetaByStorageID(ctx context.Context, storageID uuid.UUI
 	return i, err
 }
 
+const listAllFileMeta = `-- name: ListAllFileMeta :many
+SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
+FROM file_metadata
+WHERE state = $1
+ORDER BY upload_date DESC, id DESC
+`
+
+func (q *Queries) ListAllFileMeta(ctx context.Context, state string) ([]FileMetadatum, error) {
+	rows, err := q.db.Query(ctx, listAllFileMeta, state)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []FileMetadatum{}
+	for rows.Next() {
+		var i FileMetadatum
+		if err := rows.Scan(
+			&i.ID,
+			&i.OriginalFileName,
+			&i.StoredFileName,
+			&i.FileSize,
+			&i.MimeType,
+			&i.UploadDate,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listFileMeta = `-- name: ListFileMeta :many
 SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
 FROM file_metadata
@@ -236,7 +271,7 @@ const markFilesToDelete = `-- name: MarkFilesToDelete :many
 UPDATE file_metadata
 SET state = $1
 WHERE id = ANY($2::bigint[]) AND state = $3
-RETURNING stored_file_name
+RETURNING id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
 `
 
 type MarkFilesToDeleteParams struct {
@@ -245,19 +280,27 @@ type MarkFilesToDeleteParams struct {
 	CurrentState string
 }
 
-func (q *Queries) MarkFilesToDelete(ctx context.Context, arg MarkFilesToDeleteParams) ([]uuid.UUID, error) {
+func (q *Queries) MarkFilesToDelete(ctx context.Context, arg MarkFilesToDeleteParams) ([]FileMetadatum, error) {
 	rows, err := q.db.Query(ctx, markFilesToDelete, arg.NextState, arg.Ids, arg.CurrentState)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []FileMetadatum{}
 	for rows.Next() {
-		var stored_file_name uuid.UUID
-		if err := rows.Scan(&stored_file_name); err != nil {
+		var i FileMetadatum
+		if err := rows.Scan(
+			&i.ID,
+			&i.OriginalFileName,
+			&i.StoredFileName,
+			&i.FileSize,
+			&i.MimeType,
+			&i.UploadDate,
+			&i.State,
+		); err != nil {
 			return nil, err
 		}
-		items = append(items, stored_file_name)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

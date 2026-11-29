@@ -50,20 +50,31 @@ func (_m *MockUsecase) EXPECT() *MockUsecase_Expecter {
 }
 
 // DeleteFiles provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) DeleteFiles(ctx context.Context, in Input) error {
+func (_mock *MockUsecase) DeleteFiles(ctx context.Context, in Input) ([]Result, error) {
 	ret := _mock.Called(ctx, in)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteFiles")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, Input) error); ok {
+	var r0 []Result
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, Input) ([]Result, error)); ok {
+		return returnFunc(ctx, in)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, Input) []Result); ok {
 		r0 = returnFunc(ctx, in)
 	} else {
-		r0 = ret.Error(0)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]Result)
+		}
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, Input) error); ok {
+		r1 = returnFunc(ctx, in)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // MockUsecase_DeleteFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteFiles'
@@ -96,12 +107,69 @@ func (_c *MockUsecase_DeleteFiles_Call) Run(run func(ctx context.Context, in Inp
 	return _c
 }
 
-func (_c *MockUsecase_DeleteFiles_Call) Return(err error) *MockUsecase_DeleteFiles_Call {
+func (_c *MockUsecase_DeleteFiles_Call) Return(results []Result, err error) *MockUsecase_DeleteFiles_Call {
+	_c.Call.Return(results, err)
+	return _c
+}
+
+func (_c *MockUsecase_DeleteFiles_Call) RunAndReturn(run func(ctx context.Context, in Input) ([]Result, error)) *MockUsecase_DeleteFiles_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ScheduleDeletion provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) ScheduleDeletion(ctx context.Context, in Input) error {
+	ret := _mock.Called(ctx, in)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ScheduleDeletion")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, Input) error); ok {
+		r0 = returnFunc(ctx, in)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockUsecase_ScheduleDeletion_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ScheduleDeletion'
+type MockUsecase_ScheduleDeletion_Call struct {
+	*mock.Call
+}
+
+// ScheduleDeletion is a helper method to define mock.On call
+//   - ctx context.Context
+//   - in Input
+func (_e *MockUsecase_Expecter) ScheduleDeletion(ctx any, in any) *MockUsecase_ScheduleDeletion_Call {
+	return &MockUsecase_ScheduleDeletion_Call{Call: _e.mock.On("ScheduleDeletion", ctx, in)}
+}
+
+func (_c *MockUsecase_ScheduleDeletion_Call) Run(run func(ctx context.Context, in Input)) *MockUsecase_ScheduleDeletion_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 Input
+		if args[1] != nil {
+			arg1 = args[1].(Input)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_ScheduleDeletion_Call) Return(err error) *MockUsecase_ScheduleDeletion_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockUsecase_DeleteFiles_Call) RunAndReturn(run func(ctx context.Context, in Input) error) *MockUsecase_DeleteFiles_Call {
+func (_c *MockUsecase_ScheduleDeletion_Call) RunAndReturn(run func(ctx context.Context, in Input) error) *MockUsecase_ScheduleDeletion_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -257,23 +325,23 @@ func (_c *MockPostgres_InTransaction_Call) RunAndReturn(run func(ctx context.Con
 }
 
 // MarkFilesToDelete provides a mock function for the type MockPostgres
-func (_mock *MockPostgres) MarkFilesToDelete(ctx context.Context, ids []int64) ([]uuid.UUID, error) {
+func (_mock *MockPostgres) MarkFilesToDelete(ctx context.Context, ids []int64) ([]domain.FileMeta, error) {
 	ret := _mock.Called(ctx, ids)
 
 	if len(ret) == 0 {
 		panic("no return value specified for MarkFilesToDelete")
 	}
 
-	var r0 []uuid.UUID
+	var r0 []domain.FileMeta
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, []int64) ([]uuid.UUID, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []int64) ([]domain.FileMeta, error)); ok {
 		return returnFunc(ctx, ids)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, []int64) []uuid.UUID); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, []int64) []domain.FileMeta); ok {
 		r0 = returnFunc(ctx, ids)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]uuid.UUID)
+			r0 = ret.Get(0).([]domain.FileMeta)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, []int64) error); ok {
@@ -314,12 +382,105 @@ func (_c *MockPostgres_MarkFilesToDelete_Call) Run(run func(ctx context.Context,
 	return _c
 }
 
-func (_c *MockPostgres_MarkFilesToDelete_Call) Return(uUIDs []uuid.UUID, err error) *MockPostgres_MarkFilesToDelete_Call {
-	_c.Call.Return(uUIDs, err)
+func (_c *MockPostgres_MarkFilesToDelete_Call) Return(fileMetas []domain.FileMeta, err error) *MockPostgres_MarkFilesToDelete_Call {
+	_c.Call.Return(fileMetas, err)
 	return _c
 }
 
-func (_c *MockPostgres_MarkFilesToDelete_Call) RunAndReturn(run func(ctx context.Context, ids []int64) ([]uuid.UUID, error)) *MockPostgres_MarkFilesToDelete_Call {
+func (_c *MockPostgres_MarkFilesToDelete_Call) RunAndReturn(run func(ctx context.Context, ids []int64) ([]domain.FileMeta, error)) *MockPostgres_MarkFilesToDelete_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// NewMockContentRemover creates a new instance of MockContentRemover. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
+// The first argument is typically a *testing.T value.
+func NewMockContentRemover(t interface {
+	mock.TestingT
+	Cleanup(func())
+}) *MockContentRemover {
+	if helper, ok := t.(interface{ Helper() }); ok {
+		helper.Helper()
+	}
+
+	mock := &MockContentRemover{}
+	mock.Mock.Test(t)
+
+	t.Cleanup(func() {
+		if helper, ok := t.(interface{ Helper() }); ok {
+			helper.Helper()
+		}
+		mock.AssertExpectations(t)
+	})
+
+	return mock
+}
+
+// MockContentRemover is an autogenerated mock type for the ContentRemover type
+type MockContentRemover struct {
+	mock.Mock
+}
+
+type MockContentRemover_Expecter struct {
+	mock *mock.Mock
+}
+
+func (_m *MockContentRemover) EXPECT() *MockContentRemover_Expecter {
+	return &MockContentRemover_Expecter{mock: &_m.Mock}
+}
+
+// RemovePendingContent provides a mock function for the type MockContentRemover
+func (_mock *MockContentRemover) RemovePendingContent(ctx context.Context, id uuid.UUID) error {
+	ret := _mock.Called(ctx, id)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RemovePendingContent")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
+		r0 = returnFunc(ctx, id)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockContentRemover_RemovePendingContent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemovePendingContent'
+type MockContentRemover_RemovePendingContent_Call struct {
+	*mock.Call
+}
+
+// RemovePendingContent is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id uuid.UUID
+func (_e *MockContentRemover_Expecter) RemovePendingContent(ctx any, id any) *MockContentRemover_RemovePendingContent_Call {
+	return &MockContentRemover_RemovePendingContent_Call{Call: _e.mock.On("RemovePendingContent", ctx, id)}
+}
+
+func (_c *MockContentRemover_RemovePendingContent_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockContentRemover_RemovePendingContent_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 uuid.UUID
+		if args[1] != nil {
+			arg1 = args[1].(uuid.UUID)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockContentRemover_RemovePendingContent_Call) Return(err error) *MockContentRemover_RemovePendingContent_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockContentRemover_RemovePendingContent_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) error) *MockContentRemover_RemovePendingContent_Call {
 	_c.Call.Return(run)
 	return _c
 }

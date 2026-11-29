@@ -100,7 +100,7 @@ func (u *usecase) uploadFile(ctx context.Context, file preparedFile) FileResult 
 		result.Err = err
 		return result
 	}
-	result.ID = saved.ID()
+	result.File = saved
 	result.State = domain.FileUploading
 
 	if err := u.writeAndComplete(ctx, saved, file.content); err != nil {

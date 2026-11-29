@@ -49,6 +49,68 @@ func (_m *MockUsecase) EXPECT() *MockUsecase_Expecter {
 	return &MockUsecase_Expecter{mock: &_m.Mock}
 }
 
+// ListAllFiles provides a mock function for the type MockUsecase
+func (_mock *MockUsecase) ListAllFiles(ctx context.Context) ([]domain.FileMeta, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAllFiles")
+	}
+
+	var r0 []domain.FileMeta
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]domain.FileMeta, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []domain.FileMeta); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.FileMeta)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockUsecase_ListAllFiles_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAllFiles'
+type MockUsecase_ListAllFiles_Call struct {
+	*mock.Call
+}
+
+// ListAllFiles is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockUsecase_Expecter) ListAllFiles(ctx any) *MockUsecase_ListAllFiles_Call {
+	return &MockUsecase_ListAllFiles_Call{Call: _e.mock.On("ListAllFiles", ctx)}
+}
+
+func (_c *MockUsecase_ListAllFiles_Call) Run(run func(ctx context.Context)) *MockUsecase_ListAllFiles_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockUsecase_ListAllFiles_Call) Return(fileMetas []domain.FileMeta, err error) *MockUsecase_ListAllFiles_Call {
+	_c.Call.Return(fileMetas, err)
+	return _c
+}
+
+func (_c *MockUsecase_ListAllFiles_Call) RunAndReturn(run func(ctx context.Context) ([]domain.FileMeta, error)) *MockUsecase_ListAllFiles_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListFiles provides a mock function for the type MockUsecase
 func (_mock *MockUsecase) ListFiles(ctx context.Context, in Input) (Output, error) {
 	ret := _mock.Called(ctx, in)
@@ -149,6 +211,68 @@ type MockPostgres_Expecter struct {
 
 func (_m *MockPostgres) EXPECT() *MockPostgres_Expecter {
 	return &MockPostgres_Expecter{mock: &_m.Mock}
+}
+
+// ListAllFileMeta provides a mock function for the type MockPostgres
+func (_mock *MockPostgres) ListAllFileMeta(ctx context.Context) ([]domain.FileMeta, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAllFileMeta")
+	}
+
+	var r0 []domain.FileMeta
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]domain.FileMeta, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []domain.FileMeta); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]domain.FileMeta)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockPostgres_ListAllFileMeta_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAllFileMeta'
+type MockPostgres_ListAllFileMeta_Call struct {
+	*mock.Call
+}
+
+// ListAllFileMeta is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *MockPostgres_Expecter) ListAllFileMeta(ctx any) *MockPostgres_ListAllFileMeta_Call {
+	return &MockPostgres_ListAllFileMeta_Call{Call: _e.mock.On("ListAllFileMeta", ctx)}
+}
+
+func (_c *MockPostgres_ListAllFileMeta_Call) Run(run func(ctx context.Context)) *MockPostgres_ListAllFileMeta_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *MockPostgres_ListAllFileMeta_Call) Return(fileMetas []domain.FileMeta, err error) *MockPostgres_ListAllFileMeta_Call {
+	_c.Call.Return(fileMetas, err)
+	return _c
+}
+
+func (_c *MockPostgres_ListAllFileMeta_Call) RunAndReturn(run func(ctx context.Context) ([]domain.FileMeta, error)) *MockPostgres_ListAllFileMeta_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // ListFileMeta provides a mock function for the type MockPostgres

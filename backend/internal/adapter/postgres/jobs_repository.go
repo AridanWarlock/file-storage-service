@@ -59,6 +59,20 @@ func (r *Repository) LockFileJob(ctx context.Context, id uuid.UUID, token *uuid.
 	return true, nil
 }
 
+func (r *Repository) LockRemovalJob(ctx context.Context, id uuid.UUID) (bool, error) {
+	_, err := r.queries.LockRemovalJob(ctx, queries.LockRemovalJobParams{
+		StorageID: id,
+		Operation: string(domain.FileRemoveContent),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("lock removal job: %w", poolx.Translate(err))
+	}
+	return true, nil
+}
+
 func (r *Repository) DeleteFileJob(ctx context.Context, id uuid.UUID) error {
 	if err := r.queries.DeleteFileJob(ctx, id); err != nil {
 		return fmt.Errorf("delete file job: %w", poolx.Translate(err))

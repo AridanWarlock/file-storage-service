@@ -19,6 +19,7 @@ import (
 	"filestorage/pkg/core"
 	"filestorage/pkg/errs"
 	"filestorage/pkg/postgres/poolx"
+	"filestorage/pkg/sliceutils"
 )
 
 func integrationRepository(t *testing.T) *Repository {
@@ -126,8 +127,10 @@ func TestFileStatesAndOffsetPagination(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		require.ElementsMatch(t, []uuid.UUID{first.StoredName(), second.StoredName()}, ids)
-		return repo.EnqueueFileJobs(ctx, testFileJobs(ids, domain.FileRemoveContent))
+		require.ElementsMatch(t, []int64{first.ID(), second.ID()}, sliceutils.Map(ids, domain.FileMeta.ID))
+		storageIDs := sliceutils.Map(ids, domain.FileMeta.StoredName)
+		require.ElementsMatch(t, []uuid.UUID{first.StoredName(), second.StoredName()}, storageIDs)
+		return repo.EnqueueFileJobs(ctx, testFileJobs(storageIDs, domain.FileRemoveContent))
 	})
 	require.Error(t, err)
 	saved, err := repo.GetFileMetaByID(ctx, first.ID())

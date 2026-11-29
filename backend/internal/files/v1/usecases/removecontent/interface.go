@@ -16,5 +16,6 @@ type Input struct {
 func (in Input) Validate() error { return validate.CheckStruct(in) }
 
 type Usecase interface {
+	RemovePendingContent(ctx context.Context, id uuid.UUID) error
 	RemoveContent(ctx context.Context, in Input) error
 }

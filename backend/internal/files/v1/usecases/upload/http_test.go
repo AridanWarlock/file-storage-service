@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
@@ -30,7 +32,7 @@ func TestUploadRouteReturnsPerFileResult(t *testing.T) {
 			require.EqualValues(t, 7, input.Files[0].Size)
 			require.Equal(t, "two.txt", input.Files[1].Name)
 		}).Return(Output{Files: []FileResult{
-		{ID: 1, Name: "one.txt", State: domain.FileLoaded},
+		{File: createdMeta(t), Name: "one.txt", State: domain.FileLoaded},
 		{Name: "two.txt", Err: errors.New("write failed")},
 	}}, nil).Once()
 	req := multipartRequest(t, "files", testFile{"one.txt", "one.txt"}, testFile{"two.txt", "two.txt"})
@@ -104,7 +106,37 @@ func multipartRequest(t *testing.T, field string, files ...testFile) *http.Reque
 		require.NoError(t, err)
 	}
 	require.NoError(t, writer.Close())
-	req := httptest.NewRequest(http.MethodPost, "/api/v1/files", &body)
+	req := httptest.NewRequest(http.MethodPost, "/api/files", &body)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	return req
+}
+
+func TestCreateRouteReturnsCreatedMetadata(t *testing.T) {
+	t.Parallel()
+	usecase := NewMockUsecase(t)
+	usecase.EXPECT().UploadFiles(mock.Anything, mock.Anything).
+		Return(Output{Files: []FileResult{{File: createdMeta(t), Name: "one.txt", State: domain.FileLoaded}}}, nil).Once()
+	log := logger.NewWriter(io.Discard)
+	req := multipartRequest(t, "files", testFile{"one.txt", "one.txt"})
+	recorder := httptest.NewRecorder()
+	cfg := Config{MaxFiles: 2, MaxFileBytes: 8, MaxBodyBytes: 1024}
+
+	CreateRoute(usecase, httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
+
+	require.Equal(t, http.StatusCreated, recorder.Code)
+	require.JSONEq(t, `[{"id":1,"fileName":"one.txt","fileSize":7,"uploadDate":"2026-11-29T00:00:00Z","mimeType":"text/plain"}]`, recorder.Body.String())
+}
+
+func createdMeta(t *testing.T) domain.FileMeta {
+	t.Helper()
+	file, err := domain.RestoreFileMeta(1, domain.FileMetaInput{
+		OriginalName: "one.txt",
+		StoredName:   uuid.New(),
+		Size:         7,
+		MIMEType:     "text/plain",
+		UploadedAt:   time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC),
+		State:        domain.FileUploading,
+	})
+	require.NoError(t, err)
+	return file
 }

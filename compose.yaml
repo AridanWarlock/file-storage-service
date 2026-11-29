@@ -24,6 +24,7 @@ services:
         FROM alpine:3.23
         COPY --from=goose /usr/local/bin/goose /usr/local/bin/goose
         USER 65532:65532
+    user: "${FSS_USER:-65532:65532}"
     entrypoint:
       - /bin/sh
       - -ec
@@ -48,6 +49,7 @@ services:
     build:
       context: backend
       dockerfile: cmd/Dockerfile
+    user: "${FSS_USER:-65532:65532}"
     environment:
       <<: *postgres-env
       POSTGRES_HOST: db

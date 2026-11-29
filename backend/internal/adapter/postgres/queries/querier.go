@@ -20,10 +20,12 @@ type Querier interface {
 	ExpediteUpload(ctx context.Context, arg ExpediteUploadParams) error
 	GetFileMetaByID(ctx context.Context, arg GetFileMetaByIDParams) (FileMetadatum, error)
 	GetFileMetaByStorageID(ctx context.Context, storageID uuid.UUID) (FileMetadatum, error)
+	ListAllFileMeta(ctx context.Context, state string) ([]FileMetadatum, error)
 	ListFileMeta(ctx context.Context, arg ListFileMetaParams) ([]FileMetadatum, error)
 	LockFileJob(ctx context.Context, arg LockFileJobParams) (uuid.UUID, error)
+	LockRemovalJob(ctx context.Context, arg LockRemovalJobParams) (uuid.UUID, error)
 	MarkFileLoaded(ctx context.Context, arg MarkFileLoadedParams) (int64, error)
-	MarkFilesToDelete(ctx context.Context, arg MarkFilesToDeleteParams) ([]uuid.UUID, error)
+	MarkFilesToDelete(ctx context.Context, arg MarkFilesToDeleteParams) ([]FileMetadatum, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -36,7 +36,7 @@ func (in Input) Validate(cfg Config) error {
 }
 
 type FileResult struct {
-	ID    int64
+	File  domain.FileMeta
 	Name  string
 	State domain.FileState
 	Err   error

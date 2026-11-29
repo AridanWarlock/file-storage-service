@@ -883,6 +883,74 @@ func (_c *MockQuerier_GetFileMetaByStorageID_Call) RunAndReturn(run func(ctx con
 	return _c
 }
 
+// ListAllFileMeta provides a mock function for the type MockQuerier
+func (_mock *MockQuerier) ListAllFileMeta(ctx context.Context, state string) ([]FileMetadatum, error) {
+	ret := _mock.Called(ctx, state)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAllFileMeta")
+	}
+
+	var r0 []FileMetadatum
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]FileMetadatum, error)); ok {
+		return returnFunc(ctx, state)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []FileMetadatum); ok {
+		r0 = returnFunc(ctx, state)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]FileMetadatum)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, state)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockQuerier_ListAllFileMeta_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAllFileMeta'
+type MockQuerier_ListAllFileMeta_Call struct {
+	*mock.Call
+}
+
+// ListAllFileMeta is a helper method to define mock.On call
+//   - ctx context.Context
+//   - state string
+func (_e *MockQuerier_Expecter) ListAllFileMeta(ctx any, state any) *MockQuerier_ListAllFileMeta_Call {
+	return &MockQuerier_ListAllFileMeta_Call{Call: _e.mock.On("ListAllFileMeta", ctx, state)}
+}
+
+func (_c *MockQuerier_ListAllFileMeta_Call) Run(run func(ctx context.Context, state string)) *MockQuerier_ListAllFileMeta_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockQuerier_ListAllFileMeta_Call) Return(fileMetadatums []FileMetadatum, err error) *MockQuerier_ListAllFileMeta_Call {
+	_c.Call.Return(fileMetadatums, err)
+	return _c
+}
+
+func (_c *MockQuerier_ListAllFileMeta_Call) RunAndReturn(run func(ctx context.Context, state string) ([]FileMetadatum, error)) *MockQuerier_ListAllFileMeta_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListFileMeta provides a mock function for the type MockQuerier
 func (_mock *MockQuerier) ListFileMeta(ctx context.Context, arg ListFileMetaParams) ([]FileMetadatum, error) {
 	ret := _mock.Called(ctx, arg)
@@ -1019,6 +1087,74 @@ func (_c *MockQuerier_LockFileJob_Call) RunAndReturn(run func(ctx context.Contex
 	return _c
 }
 
+// LockRemovalJob provides a mock function for the type MockQuerier
+func (_mock *MockQuerier) LockRemovalJob(ctx context.Context, arg LockRemovalJobParams) (uuid.UUID, error) {
+	ret := _mock.Called(ctx, arg)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockRemovalJob")
+	}
+
+	var r0 uuid.UUID
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, LockRemovalJobParams) (uuid.UUID, error)); ok {
+		return returnFunc(ctx, arg)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, LockRemovalJobParams) uuid.UUID); ok {
+		r0 = returnFunc(ctx, arg)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(uuid.UUID)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, LockRemovalJobParams) error); ok {
+		r1 = returnFunc(ctx, arg)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockQuerier_LockRemovalJob_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockRemovalJob'
+type MockQuerier_LockRemovalJob_Call struct {
+	*mock.Call
+}
+
+// LockRemovalJob is a helper method to define mock.On call
+//   - ctx context.Context
+//   - arg LockRemovalJobParams
+func (_e *MockQuerier_Expecter) LockRemovalJob(ctx any, arg any) *MockQuerier_LockRemovalJob_Call {
+	return &MockQuerier_LockRemovalJob_Call{Call: _e.mock.On("LockRemovalJob", ctx, arg)}
+}
+
+func (_c *MockQuerier_LockRemovalJob_Call) Run(run func(ctx context.Context, arg LockRemovalJobParams)) *MockQuerier_LockRemovalJob_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 LockRemovalJobParams
+		if args[1] != nil {
+			arg1 = args[1].(LockRemovalJobParams)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockQuerier_LockRemovalJob_Call) Return(uUID uuid.UUID, err error) *MockQuerier_LockRemovalJob_Call {
+	_c.Call.Return(uUID, err)
+	return _c
+}
+
+func (_c *MockQuerier_LockRemovalJob_Call) RunAndReturn(run func(ctx context.Context, arg LockRemovalJobParams) (uuid.UUID, error)) *MockQuerier_LockRemovalJob_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // MarkFileLoaded provides a mock function for the type MockQuerier
 func (_mock *MockQuerier) MarkFileLoaded(ctx context.Context, arg MarkFileLoadedParams) (int64, error) {
 	ret := _mock.Called(ctx, arg)
@@ -1086,23 +1222,23 @@ func (_c *MockQuerier_MarkFileLoaded_Call) RunAndReturn(run func(ctx context.Con
 }
 
 // MarkFilesToDelete provides a mock function for the type MockQuerier
-func (_mock *MockQuerier) MarkFilesToDelete(ctx context.Context, arg MarkFilesToDeleteParams) ([]uuid.UUID, error) {
+func (_mock *MockQuerier) MarkFilesToDelete(ctx context.Context, arg MarkFilesToDeleteParams) ([]FileMetadatum, error) {
 	ret := _mock.Called(ctx, arg)
 
 	if len(ret) == 0 {
 		panic("no return value specified for MarkFilesToDelete")
 	}
 
-	var r0 []uuid.UUID
+	var r0 []FileMetadatum
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, MarkFilesToDeleteParams) ([]uuid.UUID, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, MarkFilesToDeleteParams) ([]FileMetadatum, error)); ok {
 		return returnFunc(ctx, arg)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, MarkFilesToDeleteParams) []uuid.UUID); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, MarkFilesToDeleteParams) []FileMetadatum); ok {
 		r0 = returnFunc(ctx, arg)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]uuid.UUID)
+			r0 = ret.Get(0).([]FileMetadatum)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, MarkFilesToDeleteParams) error); ok {
@@ -1143,12 +1279,12 @@ func (_c *MockQuerier_MarkFilesToDelete_Call) Run(run func(ctx context.Context, 
 	return _c
 }
 
-func (_c *MockQuerier_MarkFilesToDelete_Call) Return(uUIDs []uuid.UUID, err error) *MockQuerier_MarkFilesToDelete_Call {
-	_c.Call.Return(uUIDs, err)
+func (_c *MockQuerier_MarkFilesToDelete_Call) Return(fileMetadatums []FileMetadatum, err error) *MockQuerier_MarkFilesToDelete_Call {
+	_c.Call.Return(fileMetadatums, err)
 	return _c
 }
 
-func (_c *MockQuerier_MarkFilesToDelete_Call) RunAndReturn(run func(ctx context.Context, arg MarkFilesToDeleteParams) ([]uuid.UUID, error)) *MockQuerier_MarkFilesToDelete_Call {
+func (_c *MockQuerier_MarkFilesToDelete_Call) RunAndReturn(run func(ctx context.Context, arg MarkFilesToDeleteParams) ([]FileMetadatum, error)) *MockQuerier_MarkFilesToDelete_Call {
 	_c.Call.Return(run)
 	return _c
 }
