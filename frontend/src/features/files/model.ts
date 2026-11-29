@@ -35,9 +35,12 @@ export interface FileQuery {
 export const pageSizes = [10, 20, 50] as const
 export type PageSize = (typeof pageSizes)[number]
 
+export const defaultFileQuery: FileQuery = { name: '', sort: 'uploadDate', order: 'desc', limit: pageSizes[0], offset: 0 }
+
 export interface FilesGateway {
   list: (query: FileQuery, signal: AbortSignal) => Promise<FilePage>
-  upload: (files: File[]) => Promise<UploadResult[]>
+  upload: (files: File[], onProgress: (percent: number) => void) => Promise<UploadResult[]>
   remove: (ids: number[]) => Promise<DeleteResult[]>
   downloadURL: (id: number) => string
+  archiveURL: string
 }

@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react'
-import { FolderOpen, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { Download, FolderOpen, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { FileTable } from './features/files/FileTable'
 import { Pagination } from './features/files/Pagination'
 import { Toast } from './shared/Toast'
@@ -8,15 +8,20 @@ import { UploadPanel } from './features/files/UploadPanel'
 import { errorMessage } from './shared/errorMessage'
 import type { FilesGateway } from './features/files/model'
 import { useFiles } from './features/files/useFiles'
+import { readFileQuery, saveFileQuery } from './infrastructure/fileListLocation'
 
 export function App({ api }: { api: FilesGateway }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const showError = useCallback((text: string) => setNotice({ text, error: true }), [])
-  const files = useFiles(api.list, showError)
-  const [search, setSearch] = useState('')
+  const [initialQuery] = useState(readFileQuery)
+  const files = useFiles(api.list, initialQuery, showError)
+  const [search, setSearch] = useState(initialQuery.name)
   const [action, setAction] = useState<'upload' | 'delete' | null>(null)
   const dismiss = useCallback(() => setNotice(null), [])
   const busy = files.loading || action !== null
+  const query = files.page.query
+
+  useEffect(() => saveFileQuery(query), [query])
 
   async function removeSelected() {
     if (!window.confirm(`Удалить выбранные файлы (${files.selected.length})?`)) return
@@ -44,7 +49,7 @@ export function App({ api }: { api: FilesGateway }) {
           onUploaded={(result) => { setNotice(result); files.refresh() }} />
       </header>
 
-      <section className="panel file-panel" aria-labelledby="files-title" aria-busy={files.loading}>
+      <section className="panel file-panel" aria-labelledby="files-title">
         <div className="toolbar">
           <h2 id="files-title">Файлы <small className="count">{files.page.total}</small></h2>
           <form className="search" role="search" onSubmit={(event) => { event.preventDefault(); files.find(search) }}>
@@ -54,31 +59,31 @@ export function App({ api }: { api: FilesGateway }) {
                 setSearch(value)
                 if (!value.trim()) files.find('')
               }} />
-            {search && <button type="button" className="icon-button" aria-label="Сбросить поиск" disabled={busy}
-              onClick={() => { setSearch(''); files.find('') }}><X size={15} /></button>}
+            <button type="button" className="icon-button reset-search" data-empty={!search} aria-label="Сбросить поиск" disabled={busy || !search}
+              onClick={() => { setSearch(''); files.find('') }}><X size={15} /></button>
             <button type="submit" className="icon-button" aria-label="Найти" disabled={busy}><Search size={17} /></button>
           </form>
           <div className="actions">
+            <a className="icon-button archive-button" href={api.archiveURL} download="files.zip"
+              aria-label="Скачать все файлы" title="Скачать все файлы"><Download size={16} /><span>Скачать всё</span></a>
             <button type="button" className="icon-button" aria-label="Обновить список" title="Обновить список"
               disabled={busy} onClick={() => files.refresh(search)}><RefreshCw size={16} /></button>
             <button type="button" className="danger outline" aria-busy={action === 'delete'}
               disabled={busy || files.selected.length === 0} onClick={() => void removeSelected()}>
-              <Trash2 size={16} /> Удалить{files.selected.length > 0 ? ` (${files.selected.length})` : ''}
+              <Trash2 size={16} /> Удалить <span className="selection-count" aria-hidden={files.selected.length === 0}
+                data-empty={files.selected.length === 0}>{files.selected.length}</span>
             </button>
           </div>
         </div>
 
         <div className="page-strip">
-          <small>{files.page.data.length ? `${files.page.offset + 1}–${files.page.offset + files.page.data.length}` : '0'} из {files.page.total}</small>
+          <small>{files.page.data.length ? `${query.offset + 1}–${query.offset + files.page.data.length}` : '0'} из {files.page.total}</small>
           <Pagination current={files.pageNumber} total={files.pageCount} disabled={busy} onPage={files.openPage}
-            pageSize={files.page.limit} onPageSize={files.setPageSize} onInvalidPage={showError} />
+            pageSize={query.limit} onPageSize={files.setPageSize} onInvalidPage={showError} />
         </div>
-        {files.page.data.length > 0
-          ? <FileTable files={files.page.data} selected={files.selected} disabled={busy} query={files.query}
-              downloadURL={api.downloadURL} onSort={files.sort} onToggle={files.toggle} onToggleAll={files.toggleAll} />
-          : <div className="empty" role="status"><FolderOpen size={25} />
-              {files.loading ? 'Загружаем список…' : files.error ? 'Список недоступен' : files.query.name ? 'Нет файлов с таким именем' : 'Файлов пока нет'}
-            </div>}
+        <FileTable files={files.page.data} selected={files.selected} disabled={busy} query={query} loading={files.loading}
+          multiPage={files.pageCount > 1} error={Boolean(files.error)}
+          downloadURL={api.downloadURL} onSort={files.sort} onToggle={files.toggle} onToggleAll={files.toggleAll} />
       </section>
       {notice && <Toast notice={notice} dismiss={dismiss} />}
     </main>

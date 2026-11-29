@@ -2,13 +2,9 @@ import { useEffect, useState } from 'react'
 import { errorMessage } from '../../shared/errorMessage'
 import type { FilePage, FileQuery, FilesGateway, PageSize, SortField } from './model'
 
-const defaultPageSize = 10
-
-export function useFiles(listFiles: FilesGateway['list'], onError: (message: string) => void) {
-  const [query, setQuery] = useState<FileQuery>({
-    name: '', sort: 'uploadDate', order: 'desc', limit: defaultPageSize, offset: 0,
-  })
-  const [page, setPage] = useState<FilePage & { offset: number; limit: number }>({ data: [], total: 0, offset: 0, limit: defaultPageSize })
+export function useFiles(listFiles: FilesGateway['list'], initialQuery: FileQuery, onError: (message: string) => void) {
+  const [query, setQuery] = useState(initialQuery)
+  const [page, setPage] = useState<FilePage & { query: FileQuery }>({ data: [], total: 0, query: initialQuery })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -23,7 +19,7 @@ export function useFiles(listFiles: FilesGateway['list'], onError: (message: str
         setQuery({ ...query, offset: lastOffset })
         return
       }
-      setPage({ ...next, offset: query.offset, limit: query.limit })
+      setPage({ ...next, query })
       setSelected((ids) => ids.filter((id) => next.data.some((file) => file.id === id)))
       setLoading(false)
     }).catch((error: unknown) => {
@@ -44,9 +40,9 @@ export function useFiles(listFiles: FilesGateway['list'], onError: (message: str
   }
 
   return {
-    page, query, loading, error, selected,
-    pageNumber: Math.floor(page.offset / page.limit) + 1,
-    pageCount: Math.ceil(page.total / page.limit),
+    page, loading, error, selected,
+    pageNumber: Math.floor(page.query.offset / page.query.limit) + 1,
+    pageCount: Math.ceil(page.total / page.query.limit),
     find(name: string) {
       if (name.trim() !== query.name) change({ ...query, name: name.trim(), offset: 0 })
     },

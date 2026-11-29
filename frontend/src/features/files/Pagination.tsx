@@ -3,7 +3,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { pageSizes } from './model'
 import type { PageSize } from './model'
 
-const visiblePages = 5
 const pagePlural = new Intl.PluralRules('ru')
 const pageNames: Partial<Record<Intl.LDMLPluralRule, string>> = { one: 'страница', few: 'страницы' }
 
@@ -13,8 +12,9 @@ export function Pagination({ current, total, disabled, onPage, pageSize, onPageS
   onInvalidPage: (message: string) => void
 }) {
   const [target, setTarget] = useState('')
-  const firstPage = Math.max(1, Math.min(current - 2, total - visiblePages + 1))
-  const numbers = Array.from({ length: visiblePages }, (_, index) => firstPage + index)
+  const numbers = total <= 4
+    ? Array.from({ length: Math.max(1, total) }, (_, index) => index + 1)
+    : current <= 2 ? [1, 2, null, total] : [1, null, Math.min(current, total - 1), total]
   const pageCountMessage = `Всего ${total} ${pageNames[pagePlural.select(total)] ?? 'страниц'}`
 
   function openPage(page: number) {
@@ -38,8 +38,8 @@ export function Pagination({ current, total, disabled, onPage, pageSize, onPageS
       </label>
       <nav className="pagination" aria-label="Страницы списка">
         <button className="icon-button" aria-label="Предыдущая страница" disabled={disabled || current <= 1} onClick={() => openPage(current - 1)}><ChevronLeft /></button>
-        {numbers.map((page) => page > Math.max(1, total)
-          ? <span key={page} aria-hidden="true" />
+        {numbers.map((page) => page === null
+          ? <span className="page-gap" key="gap" aria-hidden="true">…</span>
           : <button key={page} className="page-button" aria-current={total > 0 && page === current ? 'page' : undefined}
               aria-label={`Страница ${page}`} disabled={disabled || page === current} onClick={() => openPage(page)}>{page}</button>
         )}

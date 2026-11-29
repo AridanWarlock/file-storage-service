@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { ChevronsDown, FilePlus, FileText, Upload, X } from 'lucide-react'
+import { Check, ChevronsDown, FilePlus, FileText, Upload, X } from 'lucide-react'
 import { errorMessage } from '../../shared/errorMessage'
 import type { FilesGateway } from './model'
 import { Toast } from '../../shared/Toast'
@@ -13,7 +13,8 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<File[]>([])
-  const { viewport, more, update } = useScrollHint(files.length)
+  const { viewport, hint, update } = useScrollHint<HTMLUListElement>(files.length)
+  const [progress, setProgress] = useState(0)
   const [error, setError] = useState<Notice | null>(null)
   const dismiss = useCallback(() => setError(null), [])
 
@@ -26,8 +27,9 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
   async function upload() {
     onBusy(true)
     setError(null)
+    setProgress(0)
     try {
-      const results = await uploadFiles(files)
+      const results = await uploadFiles(files, setProgress)
       const loaded = results.filter((file) => file.status === 'loaded').length
       const pending = results.filter((file) => file.status === 'uploading').length
       const failed = results.filter((file) => file.status === 'failed')
@@ -73,22 +75,30 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
               }} />
             {files.length > 0 && (
               <div className="staging">
-              <ul className="staged-files" ref={viewport} onScroll={update} aria-label="Файлы к загрузке">
-                {files.map((file, index) => (
-                  <li key={index}>
-                    <FileText size={17} aria-hidden="true" />
-                    <span className="truncate" title={file.name}>{file.name}</span>
-                    <button type="button" className="icon-button" disabled={busy} aria-label={`Убрать ${file.name}`}
-                      onClick={() => setFiles((current) => current.filter((_, position) => position !== index))}><X size={15} /></button>
-                  </li>
-                ))}
-              </ul>
-              <p className="scroll-hint" data-visible={more}><ChevronsDown size={17} /> Прокрутите, чтобы увидеть остальные файлы</p>
+                <ul className="staged-files" ref={viewport} onScroll={update} aria-label="Файлы к загрузке">
+                  {files.map((file, index) => (
+                    <li key={index}>
+                      <FileText size={17} aria-hidden="true" />
+                      <span className="truncate" title={file.name}>{file.name}</span>
+                      <button type="button" className="icon-button" disabled={busy} aria-label={`Убрать ${file.name}`}
+                        onClick={() => setFiles((current) => current.filter((_, position) => position !== index))}><X size={15} /></button>
+                    </li>
+                  ))}
+                </ul>
+                {hint && <p className="scroll-hint">{hint === 'more'
+                  ? <><ChevronsDown size={17} /> Прокрутите, чтобы увидеть остальные файлы</>
+                  : <><Check size={17} /> Вы посмотрели весь список</>}</p>}
+              </div>
+            )}
+            {busy && (
+              <div className="upload-progress">
+                <label htmlFor="upload-progress">{progress < 100 ? 'Отправляем файлы' : 'Сервер сохраняет файлы'} <span>{progress}%</span></label>
+                <progress id="upload-progress" max={100} value={progress} />
               </div>
             )}
             <footer className="upload-actions">
               <button type="button" className="secondary outline" disabled={busy} onClick={() => input.current?.click()}><FilePlus size={16} /> Добавить файлы</button>
-              <button type="submit" disabled={busy || files.length === 0} aria-busy={busy}>{busy ? 'Загружаем…' : `Загрузить${files.length ? ` (${files.length})` : ''}`}</button>
+              <button type="submit" disabled={busy || files.length === 0} aria-busy={busy}><Upload size={16} /> Загрузить{files.length ? ` (${files.length})` : ''}</button>
             </footer>
           </form>
         </article>

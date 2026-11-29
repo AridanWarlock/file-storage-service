@@ -16,7 +16,11 @@ dialog:has(.upload-dialog)::backdrop { background: #14244499; backdrop-filter: b
 .upload-count strong { padding: .08rem .45rem; border-radius: 1rem; color: var(--accent); background: #e0ebff; }
 .upload-dialog button { margin: 0; }
 .upload-actions { padding: .85rem 1.15rem; flex-wrap: wrap; }
-.upload-actions button { display: inline-flex; align-items: center; gap: .4rem; }
+.upload-actions button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; flex: 1 1 10rem; min-height: 2.55rem; }
+.upload-progress { padding: .65rem 1.15rem 0; }
+.upload-progress label { display: flex; justify-content: space-between; gap: .4rem; font-size: .85rem; }
+.upload-progress label span { font-variant-numeric: tabular-nums; }
+.upload-progress progress { display: block; margin: 0; }
 .staging { padding: .65rem 1.15rem 0; border-bottom: 1px solid var(--line); }
 .staged-files {
   max-height: min(42dvh, 22rem); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
@@ -29,8 +33,7 @@ dialog:has(.upload-dialog)::backdrop { background: #14244499; backdrop-filter: b
 .staged-files li > svg { color: var(--accent); }
 .staged-files li:last-child { border-bottom: 0; }
 .scroll-hint {
-  visibility: hidden; display: flex; align-items: center; justify-content: center; gap: .4rem;
+  display: flex; align-items: center; justify-content: center; gap: .4rem;
   margin: .25rem 0; padding: .3rem; border-radius: .45rem; color: var(--accent); font-size: .85rem; background: #edf3ff;
 }
-.scroll-hint[data-visible="true"] { visibility: visible; }
 @media (prefers-reduced-motion: no-preference) { dialog[open] .upload-dialog { animation: appear .18s ease-out both; } }
