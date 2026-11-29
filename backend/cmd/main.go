@@ -82,6 +82,7 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 	if err := server.RegisterRoutes(
 		list.Route(list.New(repository), respond),
 		upload.Route(upload.New(repository, storage, cfg.Upload), respond, log, cfg.Upload),
+		upload.LimitsRoute(respond, cfg.Upload),
 		download.Route(download.New(repository, storage), respond, log),
 		remove.Route(remove.New(repository), respond),
 	); err != nil {

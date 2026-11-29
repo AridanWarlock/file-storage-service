@@ -30,6 +30,24 @@ type response struct {
 	Error    string `json:"error,omitempty"`
 }
 
+type limitsResponse struct {
+	MaxBodyBytes int64  `json:"maxBodyBytes"`
+	MaxBodySize  string `json:"maxBodySize"`
+}
+
+func LimitsRoute(respond httpout.Responder, cfg Config) httpsrv.Route {
+	limits := limitsResponse{MaxBodyBytes: cfg.MaxBodyBytes, MaxBodySize: formatSizeLimit(cfg.MaxBodyBytes)}
+	return httpsrv.Route{
+		Method:  http.MethodGet,
+		Version: "v1",
+		Path:    "/files/upload-limits",
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-store")
+			respond.JSON(w, r, http.StatusOK, limits)
+		},
+	}
+}
+
 func Route(usecase Usecase, respond httpout.Responder, log logger.Logger, cfg Config) httpsrv.Route {
 	h := handler{usecase: usecase, respond: respond, log: log, cfg: cfg}
 	return httpsrv.Route{
@@ -45,6 +63,9 @@ func (h handler) uploadFiles(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var maxBytes *http.MaxBytesError
 		if errors.Is(err, errs.TooLarge) || errors.As(err, &maxBytes) {
+			if r.ProtoMajor == 1 {
+				w.Header().Set("Connection", "close")
+			}
 			err = &errs.RequestError{Cause: errs.TooLarge, Detail: fmt.Sprintf("За одну загрузку можно отправить не более %s. Разделите файлы на несколько загрузок.", formatSizeLimit(h.cfg.MaxBodyBytes))}
 		}
 		h.respond.Error(w, r, err)

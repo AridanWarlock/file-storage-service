@@ -1,7 +1,11 @@
-import { defaultFileQuery } from '../features/files/model'
 import type { DeleteResult, FilePage, FileQuery, FilesGateway, UploadResult } from '../features/files/model'
 
 const filesPath = '/api/v1/files'
+
+interface UploadLimits {
+  maxBodyBytes: number
+  maxBodySize: string
+}
 
 const errors: Record<string, string> = {
   'invalid request': 'Сервер отклонил параметры запроса.',
@@ -27,7 +31,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
-export function listFiles(query: FileQuery, signal?: AbortSignal) {
+export function listFiles(query: FileQuery, signal: AbortSignal) {
   const params = new URLSearchParams({
     limit: String(query.limit), offset: String(query.offset), sort: query.sort, order: query.order,
   })
@@ -35,7 +39,14 @@ export function listFiles(query: FileQuery, signal?: AbortSignal) {
   return request<FilePage>(`${filesPath}?${params}`, { signal })
 }
 
-export function uploadFiles(files: File[], onProgress: (percent: number) => void) {
+export async function uploadFiles(files: File[], onProgress: (percent: number) => void) {
+  const limits = await request<UploadLimits>(`${filesPath}/upload-limits`)
+  const bytes = files.reduce((sum, file) => sum + file.size, 0)
+  // Multipart headers and boundaries also count toward the server limit.
+  if (bytes >= limits.maxBodyBytes) {
+    throw new Error(`За одну загрузку можно отправить не более ${limits.maxBodySize}. Разделите файлы на несколько загрузок.`)
+  }
+
   const body = new FormData()
   for (const file of files) {
     body.append('files', file)
@@ -76,16 +87,7 @@ export function downloadURL(id: number) {
   return `${filesPath}/${id}/download`
 }
 
-export async function downloadAllFiles() {
-  const ids = new Set<number>()
-  const limit = 100
-  let total = Infinity
-  for (let offset = 0; offset < total; offset += limit) {
-    const page = await listFiles({ ...defaultFileQuery, order: 'asc', limit, offset })
-    total = Math.min(total, page.total)
-    for (const file of page.data) ids.add(file.id)
-  }
-
+export function downloadSelectedFiles(ids: readonly number[]) {
   for (const id of ids) {
     const link = document.createElement('a')
     link.href = downloadURL(id)
@@ -94,7 +96,6 @@ export async function downloadAllFiles() {
     link.click()
     link.remove()
   }
-  return ids.size
 }
 
 export const filesApi: FilesGateway = {
@@ -102,5 +103,5 @@ export const filesApi: FilesGateway = {
   upload: uploadFiles,
   remove: deleteFiles,
   downloadURL,
-  downloadAll: downloadAllFiles,
+  downloadSelected: downloadSelectedFiles,
 }

@@ -18,23 +18,11 @@ export function App({ api }: { api: FilesGateway }) {
   const [search, setSearch] = useState(initialQuery.name)
   const searchInput = useRef<HTMLInputElement>(null)
   const [action, setAction] = useState<'upload' | 'delete' | null>(null)
-  const [startingDownloads, setStartingDownloads] = useState(false)
   const dismiss = useCallback(() => setNotice(null), [])
   const busy = files.loading || action !== null
   const query = files.page.query
 
   useEffect(() => saveFileQuery(query), [query])
-
-  async function downloadAll() {
-    setStartingDownloads(true)
-    try {
-      if (await api.downloadAll() === 0) setNotice({ text: 'Файлов для скачивания пока нет' })
-    } catch (error) {
-      showError(errorMessage(error))
-    } finally {
-      setStartingDownloads(false)
-    }
-  }
 
   async function removeSelected() {
     if (!window.confirm(`Удалить выбранные файлы (${files.selected.length})?`)) return
@@ -83,9 +71,9 @@ export function App({ api }: { api: FilesGateway }) {
             <button type="submit" className="icon-button" aria-label="Найти" disabled={busy}><Search size={17} /></button>
           </form>
           <div className="actions">
-            <button type="button" className="icon-button download-all" disabled={busy || startingDownloads}
-              aria-busy={startingDownloads} aria-label="Скачать все файлы" title="Скачать все файлы"
-              onClick={() => void downloadAll()}><Download size={16} /><span>Скачать всё</span></button>
+            <button type="button" className="icon-button download-selected" disabled={busy || files.selected.length === 0}
+              aria-label="Скачать выбранное" title="Скачать выбранное"
+              onClick={() => api.downloadSelected(files.selected)}><Download size={16} /><span>Скачать выбранное</span></button>
             <button type="button" className="icon-button" aria-label="Обновить список" title="Обновить список"
               disabled={busy} onClick={() => files.refresh(search)}><RefreshCw size={16} /></button>
             <button type="button" className="danger outline" aria-busy={action === 'delete'}

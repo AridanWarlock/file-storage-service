@@ -1,14 +1,19 @@
 package upload
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -89,6 +94,46 @@ func TestUploadRouteRejectsOversizedBody(t *testing.T) {
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, recorder.Code)
 	require.Contains(t, recorder.Body.String(), "не более 1 ГиБ")
+}
+
+func TestUploadStopsReadingOversizedRequest(t *testing.T) {
+	t.Parallel()
+	const limit = 1 << 10
+	part := "--test\r\nContent-Disposition: form-data; name=\"files\"; filename=\"test.txt\"\r\n\r\n"
+	chunk := part + strings.Repeat("a", limit+1-len(part))
+
+	for _, tc := range []struct {
+		name    string
+		payload string
+	}{
+		{name: "content length", payload: "Content-Length: 1025\r\n\r\n"},
+		{name: "chunked", payload: fmt.Sprintf("Transfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n", len(chunk), chunk)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			log := logger.NewWriter(io.Discard)
+			cfg := Config{MaxFiles: 2, MaxFileBytes: limit, MaxBodyBytes: limit}
+			route := Route(NewMockUsecase(t), httpout.NewResponder(log), log, cfg)
+			server := httptest.NewServer(route.Handler)
+			defer server.Close()
+
+			conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", server.Listener.Addr().String())
+			require.NoError(t, err)
+			defer func() { require.NoError(t, conn.Close()) }()
+			require.NoError(t, conn.SetDeadline(time.Now().Add(3*time.Second)))
+			_, err = io.WriteString(conn, "POST /api/v1/files HTTP/1.1\r\nHost: localhost\r\nContent-Type: multipart/form-data; boundary=test\r\n"+tc.payload)
+			require.NoError(t, err)
+
+			response, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, response.Body.Close()) }()
+			body, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			require.Equal(t, http.StatusRequestEntityTooLarge, response.StatusCode)
+			require.True(t, response.Close)
+			require.Contains(t, string(body), "не более 1 КиБ")
+		})
+	}
 }
 
 type testFile struct {
