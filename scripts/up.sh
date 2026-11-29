@@ -44,13 +44,14 @@ if [ ! -e "$secret" ]; then
 fi
 
 docker compose up --build --wait
-address=$(docker compose port app 8080)
+address=$(docker compose port frontend 8080)
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
-    if curl -fsS --max-time 2 "http://$address/api/v1/files?limit=1" >/dev/null 2>&1; then
-        printf 'API ready at http://%s/api/v1/files\n' "$address"
+    if curl -fsS --max-time 2 "http://$address/" >/dev/null 2>&1 &&
+        curl -fsS --max-time 2 "http://$address/api/v1/files?limit=1" >/dev/null 2>&1; then
+        printf 'Open http://%s\n' "$address"
         exit 0
     fi
     sleep 1
 done
-printf '%s\n' 'API did not become ready. Run docker compose logs app.' >&2
+printf '%s\n' 'The app did not become ready. Run docker compose logs frontend app.' >&2
 exit 1
