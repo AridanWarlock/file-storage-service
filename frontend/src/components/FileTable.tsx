@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, FileText } from 'lucide-react'
+import { ArrowDown, ArrowUp, Download, FileText } from 'lucide-react'
 import { downloadURL } from '../files/api'
 import type { FileMeta, FileQuery, SortField } from '../files/api'
 
@@ -6,6 +6,7 @@ const dateFormat = new Intl.DateTimeFormat('ru-RU', {
   dateStyle: 'medium',
   timeStyle: 'short',
 })
+const fullDateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'full', timeStyle: 'long' })
 const sizeFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 })
 
 function formatSize(bytes: number) {
@@ -32,15 +33,17 @@ export function FileTable({ files, selected, disabled, query, onSort, onToggle }
   return (
     <div className="overflow-auto">
       <table aria-label="Список файлов">
+        <colgroup><col className="select-column" /><col /><col className="size-column" />
+          <col className="date-column" /><col className="download-column" /></colgroup>
         <thead>
           <tr>
             <th scope="col">Выбор</th>
             {([['fileName', 'Имя файла'], ['fileSize', 'Размер'], ['uploadDate', 'Загружен']] as const).map(([field, label]) => {
               const active = query.sort === field
-              const Icon = !active ? ArrowUpDown : query.order === 'asc' ? ArrowUp : ArrowDown
+              const Icon = query.order === 'asc' ? ArrowUp : ArrowDown
               return (
                 <th key={field} scope="col" aria-sort={active ? (query.order === 'asc' ? 'ascending' : 'descending') : undefined}>
-                  <button className="sort-button" disabled={disabled} onClick={() => onSort(field)}>{label}<Icon size={13} /></button>
+                  <button className="sort-button" disabled={disabled} onClick={() => onSort(field)}>{label}<span className="sort-icon">{active && <Icon size={13} aria-hidden="true" />}</span></button>
                 </th>
               )
             })}
@@ -59,10 +62,10 @@ export function FileTable({ files, selected, disabled, query, onSort, onToggle }
                   onChange={() => onToggle(file.id)}
                 />
               </td>
-              <td className="file-name"><span><FileText aria-hidden="true" size={17} />{file.fileName}</span></td>
-              <td className="nowrap">{formatSize(file.fileSize)}</td>
-              <td className="nowrap">
-                <time dateTime={file.uploadDate}>{dateFormat.format(new Date(file.uploadDate))}</time>
+              <td><span className="file-name"><FileText aria-hidden="true" size={17} /><span className="truncate" title={file.fileName}>{file.fileName}</span></span></td>
+              <td><span className="truncate" title={`${file.fileSize.toLocaleString('ru-RU')} Б`}>{formatSize(file.fileSize)}</span></td>
+              <td>
+                <time className="truncate" dateTime={file.uploadDate} title={fullDateFormat.format(new Date(file.uploadDate))}>{dateFormat.format(new Date(file.uploadDate))}</time>
               </td>
               <td>
                 <a className="icon-button" href={downloadURL(file.id)} download aria-label={`Скачать ${file.fileName}`} title="Скачать">

@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { FolderOpen, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { FileTable } from './components/FileTable'
 import { Pagination } from './components/Pagination'
+import { Toast } from './components/Toast'
+import type { Notice } from './components/Toast'
 import { UploadPanel } from './components/UploadPanel'
 import { deleteFiles, errorMessage } from './files/api'
 import { useFiles } from './files/useFiles'
@@ -10,24 +12,26 @@ export function App() {
   const files = useFiles()
   const [search, setSearch] = useState('')
   const [action, setAction] = useState<'upload' | 'delete' | null>(null)
-  const [notice, setNotice] = useState('')
-  const [deleteError, setDeleteError] = useState('')
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const dismiss = useCallback(() => setNotice(null), [])
+  useEffect(() => {
+    if (files.error) setNotice({ text: files.error, error: true })
+  }, [files.error])
   const busy = files.loading || action !== null
 
   async function removeSelected() {
     if (!window.confirm(`Удалить выбранные файлы (${files.selected.length})?`)) return
     setAction('delete')
-    setNotice('')
-    setDeleteError('')
+    setNotice(null)
     try {
       const results = await deleteFiles(files.selected)
       const count = results.filter((result) => result.deleted).length
       const missing = results.length - count
-      setNotice(`В очереди на удаление: ${count}.${missing ? ` Файлов уже нет: ${missing}.` : ''}`)
+      setNotice({ text: `В очереди на удаление: ${count}.${missing ? ` Файлов уже нет: ${missing}.` : ''}` })
       files.clearSelection()
       files.refresh()
     } catch (error) {
-      setDeleteError(errorMessage(error))
+      setNotice({ text: errorMessage(error), error: true })
     } finally {
       setAction(null)
     }
@@ -35,23 +39,29 @@ export function App() {
 
   return (
     <main className="container workspace">
-      <header className="page-heading"><span className="brand"><FolderOpen size={24} /></span><h1>Хранилище файлов</h1></header>
-      <UploadPanel busy={action === 'upload'} disabled={busy} onBusy={(active) => setAction(active ? 'upload' : null)}
-        onUploaded={() => files.pageNumber === 1 ? files.refresh() : files.openPage(1)} />
+      <header className="page-heading">
+        <span className="brand"><FolderOpen size={22} /></span><h1>Хранилище файлов</h1>
+        <UploadPanel busy={action === 'upload'} disabled={busy} onBusy={(active) => setAction(active ? 'upload' : null)}
+          onUploaded={(result) => { setNotice(result); files.refresh() }} />
+      </header>
 
       <section className="panel file-panel" aria-labelledby="files-title" aria-busy={files.loading}>
         <div className="toolbar">
           <h2 id="files-title">Файлы <small className="count">{files.page.total}</small></h2>
           <form className="search" role="search" onSubmit={(event) => { event.preventDefault(); files.find(search) }}>
             <input type="search" aria-label="Поиск по имени файла" placeholder="Поиск по имени" value={search}
-              onChange={(event) => setSearch(event.target.value)} />
+              onChange={(event) => {
+                const value = event.target.value
+                setSearch(value)
+                if (!value.trim()) files.find('')
+              }} />
             {search && <button type="button" className="icon-button" aria-label="Сбросить поиск" disabled={busy}
               onClick={() => { setSearch(''); files.find('') }}><X size={15} /></button>}
             <button type="submit" className="icon-button" aria-label="Найти" disabled={busy}><Search size={17} /></button>
           </form>
           <div className="actions">
             <button type="button" className="icon-button" aria-label="Обновить список" title="Обновить список"
-              disabled={busy} onClick={files.refresh}><RefreshCw size={16} /></button>
+              disabled={busy} onClick={() => files.refresh(search)}><RefreshCw size={16} /></button>
             <button type="button" className="danger outline" aria-busy={action === 'delete'}
               disabled={busy || files.selected.length === 0} onClick={() => void removeSelected()}>
               <Trash2 size={16} /> Удалить{files.selected.length > 0 ? ` (${files.selected.length})` : ''}
@@ -59,21 +69,20 @@ export function App() {
           </div>
         </div>
 
-        {notice && <p className="notice" role="status">{notice}</p>}
-        {(deleteError || files.error) && <p className="notice error" role="alert">{deleteError || files.error}</p>}
+        {files.page.data.length > 0 && (
+          <div className="page-strip">
+            <small>{files.page.offset + 1}–{files.page.offset + files.page.data.length} из {files.page.total}</small>
+            <Pagination current={files.pageNumber} total={files.pageCount} disabled={busy} onPage={files.openPage} />
+          </div>
+        )}
         {files.page.data.length > 0
           ? <FileTable files={files.page.data} selected={files.selected} disabled={busy} query={files.query}
               onSort={files.sort} onToggle={files.toggle} />
-          : !files.error && <div className="empty" role="status"><FolderOpen size={25} />
-              {files.loading ? 'Загружаем список…' : files.query.name ? 'По этому имени ничего не найдено.' : 'Файлов пока нет.'}
+          : <div className="empty" role="status"><FolderOpen size={25} />
+              {files.loading ? 'Загружаем список…' : files.error ? 'Список недоступен.' : files.query.name ? 'По этому имени ничего не найдено.' : 'Файлов пока нет.'}
             </div>}
-        {files.page.data.length > 0 && (
-          <footer className="list-footer">
-            <small>{files.query.offset + 1}–{files.query.offset + files.page.data.length} из {files.page.total}</small>
-            <Pagination current={files.pageNumber} total={files.pageCount} disabled={busy} onPage={files.openPage} />
-          </footer>
-        )}
       </section>
+      {notice && <Toast notice={notice} dismiss={dismiss} />}
     </main>
   )
 }

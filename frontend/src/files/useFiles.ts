@@ -8,7 +8,7 @@ export function useFiles() {
   const [query, setQuery] = useState<FileQuery>({
     name: '', sort: 'uploadDate', order: 'desc', limit: pageSize, offset: 0,
   })
-  const [page, setPage] = useState<FilePage>({ data: [], total: 0 })
+  const [page, setPage] = useState<FilePage & { offset: number }>({ data: [], total: 0, offset: 0 })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
@@ -23,7 +23,7 @@ export function useFiles() {
         setQuery({ ...query, offset: lastOffset })
         return
       }
-      setPage(next)
+      setPage({ ...next, offset: query.offset })
       setSelected((ids) => ids.filter((id) => next.data.some((file) => file.id === id)))
       setLoading(false)
     }).catch((error: unknown) => {
@@ -43,7 +43,7 @@ export function useFiles() {
 
   return {
     page, query, loading, error, selected,
-    pageNumber: Math.floor(query.offset / pageSize) + 1,
+    pageNumber: Math.floor(page.offset / pageSize) + 1,
     pageCount: Math.ceil(page.total / pageSize),
     find(name: string) {
       if (name.trim() !== query.name) change({ ...query, name: name.trim(), offset: 0 })
@@ -55,7 +55,11 @@ export function useFiles() {
     openPage(number: number) {
       change({ ...query, offset: (number - 1) * pageSize })
     },
-    refresh() {
+    refresh(name = query.name) {
+      if (name.trim() !== query.name) {
+        change({ ...query, name: name.trim(), offset: 0 })
+        return
+      }
       setLoading(true)
       setError('')
       setRevision((value) => value + 1)

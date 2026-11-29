@@ -1,68 +1,88 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { SubmitEvent } from 'react'
-import { UploadCloud } from 'lucide-react'
+import { FilePlus, FileText, Upload, X } from 'lucide-react'
 import { errorMessage, uploadFiles } from '../files/api'
-import type { UploadResult } from '../files/api'
-
-const status: Record<UploadResult['status'], string> = {
-  loaded: 'Загружен',
-  uploading: 'Сервер продолжает обработку',
-  failed: 'Не удалось сохранить файл',
-}
+import { Toast } from './Toast'
+import type { Notice } from './Toast'
 
 export function UploadPanel({ busy, disabled, onBusy, onUploaded }: {
-  busy: boolean; disabled: boolean; onBusy: (busy: boolean) => void; onUploaded: () => void
+  busy: boolean; disabled: boolean; onBusy: (busy: boolean) => void; onUploaded: (notice: Notice) => void
 }) {
+  const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState<File[]>([])
-  const [results, setResults] = useState<UploadResult[]>([])
-  const [error, setError] = useState('')
+  const [error, setError] = useState<Notice | null>(null)
+  const dismiss = useCallback(() => setError(null), [])
+
+  function reset() {
+    setFiles([])
+    setError(null)
+    if (input.current) input.current.value = ''
+  }
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     onBusy(true)
-    setError('')
-    setResults([])
+    setError(null)
     try {
-      setResults(await uploadFiles(files))
-      if (input.current) input.current.value = ''
-      setFiles([])
-      onUploaded()
+      const results = await uploadFiles(files)
+      const loaded = results.filter((file) => file.status === 'loaded').length
+      const pending = results.filter((file) => file.status === 'uploading').length
+      const failed = results.filter((file) => file.status === 'failed')
+      dialog.current?.close()
+      onUploaded({
+        text: [
+          `Загружено файлов: ${loaded}.`,
+          pending > 0 ? `В обработке: ${pending}.` : '',
+          failed.length > 0 ? `Не удалось загрузить: ${failed.map((file) => file.fileName).join(', ')}.` : '',
+        ].filter(Boolean).join(' '),
+        error: failed.length > 0,
+      })
     } catch (error) {
-      setError(errorMessage(error))
+      setError({ text: errorMessage(error), error: true })
     } finally {
       onBusy(false)
     }
   }
 
   return (
-    <section className="panel upload-panel" aria-labelledby="upload-title">
-      <form className="upload-bar" onSubmit={submit}>
-        <div className="upload-label">
-          <span className="upload-icon"><UploadCloud size={20} /></span>
-          <div><h2 id="upload-title">Загрузка файлов</h2><small>{files.length ? `Выбрано файлов: ${files.length}` : 'Можно выбрать несколько файлов'}</small></div>
-        </div>
-        <div className="actions">
-          <input ref={input} className="sr-only" type="file" tabIndex={-1} multiple aria-label="Выбор файлов" disabled={disabled}
-            onChange={(event) => setFiles(Array.from(event.target.files ?? []))} />
-          <button type="button" className="secondary outline" disabled={disabled} onClick={() => input.current?.click()}>Выбрать файлы</button>
-          <button type="submit" disabled={disabled || files.length === 0} aria-busy={busy}>{busy ? 'Загружаем…' : 'Загрузить'}</button>
-        </div>
-      </form>
-      {files.length > 0 && <p className="file-preview">{files.map((file) => file.name).join(', ')}</p>}
-      <div aria-live="polite">
-        {error && <p className="notice error" role="alert">{error}</p>}
-        {results.length > 0 && (
-          <ul className="upload-results" aria-label="Результат загрузки">
-            {results.map((file, i) => (
-              <li key={i} className={file.status === 'failed' ? 'error' : undefined}>
-                <strong>{file.fileName}</strong> · {status[file.status]}
-                {file.error && file.error !== 'upload_failed' ? ` (${file.error})` : ''}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </section>
+    <>
+      <button className="upload-trigger" type="button" disabled={disabled} onClick={() => dialog.current?.showModal()}>
+        <Upload size={17} /> Загрузить файлы
+      </button>
+      <dialog ref={dialog} aria-labelledby="upload-title" onClose={reset} onCancel={(event) => { if (busy) event.preventDefault() }}>
+        <article className="upload-dialog">
+          <header>
+            <h2 id="upload-title">Загрузка файлов</h2>
+            <button type="button" className="icon-button" aria-label="Закрыть окно" disabled={busy} onClick={() => dialog.current?.close()}><X size={17} /></button>
+          </header>
+          <form onSubmit={submit}>
+            <input ref={input} className="sr-only" type="file" tabIndex={-1} multiple aria-label="Выбор файлов" disabled={busy}
+              onChange={(event) => {
+                const added = Array.from(event.currentTarget.files ?? [])
+                setFiles((current) => [...current, ...added])
+                event.currentTarget.value = ''
+              }} />
+            {files.length > 0 && (
+              <ul className="staged-files" aria-label="Файлы к загрузке">
+                {files.map((file, index) => (
+                  <li key={index}>
+                    <FileText size={17} aria-hidden="true" />
+                    <span className="truncate" title={file.name}>{file.name}</span>
+                    <button type="button" className="icon-button" disabled={busy} aria-label={`Убрать ${file.name}`}
+                      onClick={() => setFiles((current) => current.filter((_, position) => position !== index))}><X size={15} /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <footer className="upload-actions">
+              <button type="button" className="secondary outline" disabled={busy} onClick={() => input.current?.click()}><FilePlus size={16} /> Добавить файлы</button>
+              <button type="submit" disabled={busy || files.length === 0} aria-busy={busy}>{busy ? 'Загружаем…' : `Загрузить${files.length ? ` (${files.length})` : ''}`}</button>
+            </footer>
+          </form>
+        </article>
+        {error && <Toast notice={error} dismiss={dismiss} />}
+      </dialog>
+    </>
   )
 }

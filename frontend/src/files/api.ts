@@ -37,7 +37,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
     const body: { error?: string; detail?: string } | null = await response.json().catch(() => null)
     const reason = body?.detail || errors[body?.error ?? ''] || body?.error || 'Сервер не сообщил причину.'
     const trace = response.status >= 500 ? response.headers.get('X-Trace-ID') : null
-    throw new Error(`${reason} HTTP ${response.status}.${trace ? ` Код запроса: ${trace}.` : ''}`)
+    throw new Error(`${reason}${trace ? ` Код запроса: ${trace}.` : ''}`)
   }
   return response.json() as Promise<T>
 }
