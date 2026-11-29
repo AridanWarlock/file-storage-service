@@ -17,3 +17,7 @@ func Check(causes ...error) error {
 	}
 	return nil
 }
+
+func CheckStruct(value any) error {
+	return Check(V.Struct(value))
+}

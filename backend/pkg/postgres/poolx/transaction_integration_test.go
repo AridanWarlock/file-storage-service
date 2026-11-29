@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	sq "github.com/Masterminds/squirrel"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/require"
@@ -20,13 +19,13 @@ func TestTransactionDoesNotLeakAcrossClients(t *testing.T) {
 	t.Parallel()
 	writer, reader := integrationClient(t), integrationClient(t)
 	table := integrationTable(t, writer, "id bigint PRIMARY KEY")
-	insert := sq.Expr("INSERT INTO "+table+" (id) VALUES ($1)", int64(1))
-	selectID := sq.Expr("SELECT id FROM " + table)
+	insert := "INSERT INTO " + table + " (id) VALUES ($1)"
+	selectID := "SELECT id FROM " + table
 	ctx := t.Context()
 
 	require.PanicsWithValue(t, "nested PostgreSQL transaction", func() {
 		_ = writer.InTransaction(ctx, func(txCtx context.Context) error {
-			require.NoError(t, writer.Execx(txCtx, insert))
+			require.NoError(t, writer.Execx(txCtx, insert, int64(1)))
 
 			var id int64
 			require.NoError(t, writer.Getx(txCtx, &id, selectID))
@@ -43,7 +42,7 @@ func TestTransactionDoesNotLeakAcrossClients(t *testing.T) {
 	require.ErrorIs(t, writer.Getx(ctx, &id, selectID), errs.NotFound)
 
 	err := writer.InTransaction(ctx, func(txCtx context.Context) error {
-		return writer.Execx(txCtx, insert)
+		return writer.Execx(txCtx, insert, int64(1))
 	})
 	require.NoError(t, err)
 	require.NoError(t, reader.Getx(ctx, &id, selectID))
@@ -58,7 +57,7 @@ func TestCanceledTransactionRollsBack(t *testing.T) {
 	defer cancel()
 
 	err := client.InTransaction(ctx, func(txCtx context.Context) error {
-		if err := client.Execx(txCtx, sq.Expr("INSERT INTO "+table+" (id) VALUES (1)")); err != nil {
+		if err := client.Execx(txCtx, "INSERT INTO "+table+" (id) VALUES (1)"); err != nil {
 			return err
 		}
 		cancel()
@@ -67,7 +66,7 @@ func TestCanceledTransactionRollsBack(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 
 	var id int64
-	require.ErrorIs(t, client.Getx(t.Context(), &id, sq.Expr("SELECT id FROM "+table)), errs.NotFound)
+	require.ErrorIs(t, client.Getx(t.Context(), &id, "SELECT id FROM "+table), errs.NotFound)
 }
 
 func TestDeferredConstraintRejectsCommit(t *testing.T) {
@@ -76,7 +75,7 @@ func TestDeferredConstraintRejectsCommit(t *testing.T) {
 	table := integrationTable(t, client, "id bigint UNIQUE DEFERRABLE INITIALLY DEFERRED")
 
 	err := client.InTransaction(t.Context(), func(ctx context.Context) error {
-		require.NoError(t, client.Execx(ctx, sq.Expr("INSERT INTO "+table+" (id) VALUES (1), (1)")),
+		require.NoError(t, client.Execx(ctx, "INSERT INTO "+table+" (id) VALUES (1), (1)"),
 			"deferred constraint is checked at COMMIT")
 		return nil
 	})
@@ -86,7 +85,7 @@ func TestDeferredConstraintRejectsCommit(t *testing.T) {
 	require.NotErrorIs(t, err, errs.CommitUnknown)
 
 	var rows []int64
-	require.NoError(t, client.Selectx(t.Context(), &rows, sq.Expr("SELECT id FROM "+table)))
+	require.NoError(t, client.Selectx(t.Context(), &rows, "SELECT id FROM "+table))
 	require.Empty(t, rows)
 }
 
@@ -108,15 +107,15 @@ func integrationTable(t *testing.T, client *Client, columns string) string {
 	rand.Read(random[:])
 	schema := "fss_poolx_" + hex.EncodeToString(random[:])
 	schemaSQL := pgx.Identifier{schema}.Sanitize()
-	require.NoError(t, client.Execx(t.Context(), sq.Expr("CREATE SCHEMA "+schemaSQL)))
+	require.NoError(t, client.Execx(t.Context(), "CREATE SCHEMA "+schemaSQL))
 	t.Cleanup(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := client.Execx(ctx, sq.Expr("DROP SCHEMA "+schemaSQL+" CASCADE")); err != nil {
+		if err := client.Execx(ctx, "DROP SCHEMA "+schemaSQL+" CASCADE"); err != nil {
 			t.Errorf("drop test schema: %v", err)
 		}
 	})
 	table := pgx.Identifier{schema, "entries"}.Sanitize()
-	require.NoError(t, client.Execx(t.Context(), sq.Expr("CREATE TABLE "+table+" ("+columns+")")))
+	require.NoError(t, client.Execx(t.Context(), "CREATE TABLE "+table+" ("+columns+")"))
 	return table
 }

@@ -16,7 +16,6 @@ func (f taskFunc) Run(ctx context.Context) error { return f(ctx) }
 func TestParentCancellationStopsActiveTask(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
 	started := make(chan struct{})
 	finished := make(chan struct{})
 	task := taskFunc(func(ctx context.Context) error {
@@ -25,8 +24,11 @@ func TestParentCancellationStopsActiveTask(t *testing.T) {
 		close(finished)
 		return ctx.Err()
 	})
-	stop := New(time.Second, task, logger.NewWriter(io.Discard)).Start(ctx)
-	defer stop()
+	wait := New(task, time.Second, logger.NewWriter(io.Discard)).Start(ctx)
+	defer func() {
+		cancel()
+		wait()
+	}()
 	select {
 	case <-started:
 	case <-time.After(time.Second):

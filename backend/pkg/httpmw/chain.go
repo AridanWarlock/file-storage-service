@@ -2,11 +2,13 @@ package httpmw
 
 import "net/http"
 
-type Chain []func(http.Handler) http.Handler
+type Middleware func(http.Handler) http.Handler
 
-func (c Chain) Then(next http.Handler) http.Handler {
-	for i := len(c) - 1; i >= 0; i-- {
-		next = c[i](next)
+func Chain(middleware ...Middleware) Middleware {
+	return func(next http.Handler) http.Handler {
+		for i := len(middleware) - 1; i >= 0; i-- {
+			next = middleware[i](next)
+		}
+		return next
 	}
-	return next
 }

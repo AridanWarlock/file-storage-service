@@ -1,12 +1,13 @@
 x-postgres-env: &postgres-env
   POSTGRES_DB: ${POSTGRES_DB:-file_storage}
   POSTGRES_USER: ${POSTGRES_USER:-file_storage}
-  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-file_storage_dev}
+  POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
 
 services:
   db:
     image: postgres:17-alpine
     environment: *postgres-env
+    secrets: [postgres_password]
     volumes:
       - postgres:/var/lib/postgresql/data
     healthcheck:
@@ -16,13 +17,25 @@ services:
       retries: 15
 
   migrate:
-    image: ghcr.io/pressly/goose:v3.30.2
-    command: ["-dir", "/migrations", "up"]
+    build:
+      context: backend
+      dockerfile_inline: |
+        FROM ghcr.io/pressly/goose:v3.30.2 AS goose
+        FROM alpine:3.23
+        COPY --from=goose /usr/local/bin/goose /usr/local/bin/goose
+        USER 65532:65532
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        PGPASSWORD="$$(cat /run/secrets/postgres_password)"
+        export PGPASSWORD
+        exec /usr/local/bin/goose -dir /migrations up
+    secrets: [postgres_password]
     environment:
       PGHOST: db
       PGDATABASE: ${POSTGRES_DB:-file_storage}
       PGUSER: ${POSTGRES_USER:-file_storage}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-file_storage_dev}
       GOOSE_DRIVER: postgres
       GOOSE_DBSTRING: sslmode=disable
     volumes:
@@ -49,9 +62,9 @@ services:
       UPLOAD_MAX_FILES: ${UPLOAD_MAX_FILES:-20}
       UPLOAD_MAX_FILE_BYTES: ${UPLOAD_MAX_FILE_BYTES:-268435456}
       UPLOAD_MAX_BODY_BYTES: ${UPLOAD_MAX_BODY_BYTES:-1073741824}
-      UPLOAD_MAX_CONCURRENT: ${UPLOAD_MAX_CONCURRENT:-2}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-}
+    secrets: [postgres_password]
     read_only: true
     cap_drop: [ALL]
     security_opt:
@@ -68,6 +81,10 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+
+secrets:
+  postgres_password:
+    file: ${POSTGRES_PASSWORD_FILE:-./secrets/postgres_password}
 
 volumes:
   postgres:

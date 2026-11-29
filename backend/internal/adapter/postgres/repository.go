@@ -3,31 +3,29 @@ package postgres
 import (
 	"context"
 	"fmt"
-	"time"
 
-	sq "github.com/Masterminds/squirrel"
+	"go.opentelemetry.io/otel/trace"
 
 	"filestorage/pkg/postgres/poolx"
 )
 
 type Repository struct {
-	pool    *poolx.Client
-	builder sq.StatementBuilderType
+	pool *poolx.Client
 }
 
-func New(ctx context.Context, cfg Config) (*Repository, error) {
+func New(ctx context.Context, cfg Config, tracer trace.TracerProvider) (*Repository, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	return open(ctx, cfg.ConnectionString(), cfg.Timeout)
-}
-
-func open(ctx context.Context, connectionString string, timeout time.Duration) (*Repository, error) {
-	pool, err := poolx.New(ctx, poolx.Config{ConnectionString: connectionString, Timeout: timeout})
+	dsn, err := cfg.ConnectionString()
+	if err != nil {
+		return nil, err
+	}
+	pool, err := poolx.New(ctx, poolx.Config{ConnectionString: dsn, Timeout: cfg.Timeout, TracerProvider: tracer})
 	if err != nil {
 		return nil, fmt.Errorf("open PostgreSQL repository: %w", err)
 	}
-	return &Repository{pool: pool, builder: sq.StatementBuilder.PlaceholderFormat(sq.Dollar)}, nil
+	return &Repository{pool: pool}, nil
 }
 
 func (r *Repository) InTransaction(ctx context.Context, fn func(ctx context.Context) error) error {

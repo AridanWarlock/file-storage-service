@@ -11,11 +11,13 @@ import (
 
 	"filestorage/internal/adapter/postgres"
 	"filestorage/internal/config"
-	"filestorage/internal/usecases/v1/files/download"
-	"filestorage/internal/usecases/v1/files/list"
-	"filestorage/internal/usecases/v1/files/processjobs"
-	"filestorage/internal/usecases/v1/files/remove"
-	"filestorage/internal/usecases/v1/files/upload"
+	"filestorage/internal/files/v1/jobs"
+	"filestorage/internal/files/v1/usecases/download"
+	"filestorage/internal/files/v1/usecases/list"
+	"filestorage/internal/files/v1/usecases/recoverupload"
+	"filestorage/internal/files/v1/usecases/remove"
+	"filestorage/internal/files/v1/usecases/removecontent"
+	"filestorage/internal/files/v1/usecases/upload"
 	"filestorage/pkg/filestorage"
 	"filestorage/pkg/httpmw"
 	"filestorage/pkg/httpout"
@@ -50,7 +52,7 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 		err = errors.Join(err, traces.Shutdown(ctx))
 	}()
 
-	repository, err := postgres.New(ctx, cfg.Postgres)
+	repository, err := postgres.New(ctx, cfg.Postgres, traces)
 	if err != nil {
 		return fmt.Errorf("initialize metadata repository: %w", err)
 	}
@@ -67,7 +69,8 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 	}()
 
 	respond := httpout.NewResponder(log)
-	server := httpsrv.NewServer(cfg.HTTP, httpmw.New(log, respond, traces), log)
+	middleware := httpmw.Chain(httpmw.Trace(traces), httpmw.RequestID(), httpmw.AccessLog(log), httpmw.Recover(log, respond))
+	server := httpsrv.NewServer(cfg.HTTP, middleware, log)
 	if err := server.RegisterRoutes(
 		list.Route(list.New(repository), respond),
 		upload.Route(upload.New(repository, storage, cfg.Upload), respond, log, cfg.Upload),
@@ -77,10 +80,13 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 		return fmt.Errorf("register HTTP routes: %w", err)
 	}
 
-	jobs := processjobs.New(repository, storage, traces.Tracer("filestorage/jobs"))
-	worker := processjobs.NewWorker(jobs, log)
-	stopWorker := worker.Start(ctx)
-	defer stopWorker()
+	recoverUpload := recoverupload.New(repository, storage)
+	removeContent := removecontent.New(repository, storage)
+	waitWorker := jobs.NewWorker(repository, recoverUpload, removeContent, log).Start(ctx)
+	defer func() {
+		cancel()
+		waitWorker()
+	}()
 
 	if err := server.Run(ctx); err != nil {
 		return fmt.Errorf("serve HTTP: %w", err)

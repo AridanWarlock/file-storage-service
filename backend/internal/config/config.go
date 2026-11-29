@@ -7,7 +7,7 @@ import (
 	"github.com/caarlos0/env/v11"
 
 	"filestorage/internal/adapter/postgres"
-	"filestorage/internal/usecases/v1/files/upload"
+	"filestorage/internal/files/v1/usecases/upload"
 	"filestorage/pkg/filestorage"
 	"filestorage/pkg/httpsrv"
 	"filestorage/pkg/logger"

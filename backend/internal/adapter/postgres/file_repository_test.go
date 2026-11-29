@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -18,6 +17,7 @@ import (
 	"filestorage/internal/domain"
 	"filestorage/pkg/core"
 	"filestorage/pkg/errs"
+	"filestorage/pkg/postgres/poolx"
 )
 
 func integrationRepository(t *testing.T) *Repository {
@@ -63,33 +63,30 @@ func integrationRepository(t *testing.T) *Repository {
 	query := repoURL.Query()
 	query.Set("search_path", schema)
 	repoURL.RawQuery = query.Encode()
-	repo, err := open(ctx, repoURL.String(), 5*time.Second)
+	pool, err := poolx.New(ctx, poolx.Config{ConnectionString: repoURL.String(), Timeout: 5 * time.Second})
 	require.NoError(t, err)
-	t.Cleanup(repo.Close)
-	return repo
+	t.Cleanup(pool.Close)
+	return &Repository{pool: pool}
 }
 
-func TestFileStatesAndKeysetTieBreaker(t *testing.T) {
+func TestFileStatesAndOffsetPagination(t *testing.T) {
 	t.Parallel()
 	repo := integrationRepository(t)
 	ctx := t.Context()
 	now := time.Date(2026, 11, 28, 10, 0, 0, 0, time.UTC)
-	expires := now.Add(time.Minute)
-	first, err := repo.CreateFile(ctx, domain.FileMetaInput{
+	first := insertFileMeta(t, repo, domain.FileMetaInput{
 		OriginalName: "report.txt",
 		StoredName:   uuid.New(),
 		Size:         5,
 		MIMEType:     "text/plain",
 		UploadedAt:   now,
 		State:        domain.FileUploading,
-		ExpiresAt:    &expires,
 	})
-	require.NoError(t, err)
-	_, err = repo.GetFileByID(ctx, first.ID())
+	_, err := repo.GetFileMetaByID(ctx, first.ID())
 	require.ErrorIs(t, err, errs.NotFound)
 	require.NoError(t, repo.MarkFileLoaded(ctx, first.StoredName()))
 
-	second, err := repo.CreateFile(ctx, domain.FileMetaInput{
+	second := insertFileMeta(t, repo, domain.FileMetaInput{
 		OriginalName: "report.txt",
 		StoredName:   uuid.New(),
 		Size:         5,
@@ -97,21 +94,26 @@ func TestFileStatesAndKeysetTieBreaker(t *testing.T) {
 		UploadedAt:   now,
 		State:        domain.FileLoaded,
 	})
-	require.NoError(t, err)
 	for _, sort := range []domain.FileSort{domain.FileSortName, domain.FileSortSize, domain.FileSortUploadDate} {
 		for _, order := range []core.Order{core.Asc, core.Desc} {
 			q := domain.FileQuery{
 				Sort: sort, Order: order,
 				Filter: domain.FileQueryFilter{NameContains: "REPORT", MIMEType: "text/plain"},
 			}
-			page, err := repo.ListFiles(ctx, q, 1)
+			page, total, err := repo.ListFileMeta(ctx, q, 1)
 			require.NoError(t, err)
 			require.Len(t, page, 1)
-			after := q.Cursor(page[0])
-			q.After = &after
-			next, err := repo.ListFiles(ctx, q, 1)
+			require.EqualValues(t, 2, total)
+			q.Offset = 1
+			next, total, err := repo.ListFileMeta(ctx, q, 1)
 			require.NoError(t, err)
 			require.Len(t, next, 1)
+			require.EqualValues(t, 2, total)
+			q.Offset = 100
+			last, total, err := repo.ListFileMeta(ctx, q, 1)
+			require.NoError(t, err)
+			require.Empty(t, last)
+			require.EqualValues(t, 2, total)
 			require.ElementsMatch(t, []int64{first.ID(), second.ID()}, []int64{page[0].ID(), next[0].ID()})
 			if order == core.Asc {
 				require.Equal(t, first.ID(), page[0].ID())
@@ -121,20 +123,20 @@ func TestFileStatesAndKeysetTieBreaker(t *testing.T) {
 		}
 	}
 
-	require.NoError(t, repo.pool.Execx(ctx, sq.Expr("ALTER TABLE file_jobs ADD CHECK (operation <> 'delete')")))
+	require.NoError(t, repo.pool.Execx(ctx, "ALTER TABLE file_jobs ADD CHECK (operation <> 'delete')"))
 	err = repo.InTransaction(ctx, func(ctx context.Context) error {
 		ids, err := repo.MarkFilesToDelete(ctx, []int64{first.ID(), second.ID()})
 		if err != nil {
 			return err
 		}
 		require.ElementsMatch(t, []uuid.UUID{first.StoredName(), second.StoredName()}, ids)
-		return repo.EnqueueFileJobs(ctx, ids, domain.FileRemoveContent, time.Now())
+		return repo.EnqueueFileJobs(ctx, testFileJobs(ids, domain.FileRemoveContent))
 	})
 	require.Error(t, err)
-	saved, err := repo.GetFileByID(ctx, first.ID())
+	saved, err := repo.GetFileMetaByID(ctx, first.ID())
 	require.NoError(t, err)
 	require.Equal(t, domain.FileLoaded, saved.State())
-	require.Nil(t, saved.ExpiresAt())
+
 }
 
 func TestJobLeaseAndParallelClaims(t *testing.T) {
@@ -142,7 +144,7 @@ func TestJobLeaseAndParallelClaims(t *testing.T) {
 	repo := integrationRepository(t)
 	ctx := t.Context()
 	ids := []uuid.UUID{uuid.New(), uuid.New()}
-	require.NoError(t, repo.EnqueueFileJobs(ctx, ids, domain.FileRecoverUpload, time.Now()))
+	require.NoError(t, repo.EnqueueFileJobs(ctx, testFileJobs(ids, domain.FileRecoverUpload)))
 	type outcome struct {
 		jobs []domain.FileJob
 		err  error
@@ -162,25 +164,45 @@ func TestJobLeaseAndParallelClaims(t *testing.T) {
 	require.NoError(t, b.err)
 	require.Len(t, a.jobs, 1)
 	require.Len(t, b.jobs, 1)
-	require.ElementsMatch(t, ids, []uuid.UUID{a.jobs[0].StorageID, b.jobs[0].StorageID})
-	require.NoError(t, repo.pool.Execx(ctx, sq.Expr("UPDATE file_jobs SET available_at = now()")))
+	require.ElementsMatch(t, ids, []uuid.UUID{a.jobs[0].StorageID(), b.jobs[0].StorageID()})
+	require.NoError(t, repo.pool.Execx(ctx, "UPDATE file_jobs SET available_at = now()"))
 	reclaimed, err := repo.ClaimFileJobs(ctx, 2)
 	require.NoError(t, err)
 	require.Len(t, reclaimed, 2)
 	old := a.jobs[0]
 	require.NoError(t, repo.InTransaction(ctx, func(ctx context.Context) error {
-		owned, err := repo.LockFileJob(ctx, old.StorageID, &old.Token)
+		owned, err := repo.LockFileJob(ctx, old.StorageID(), old.LeaseToken())
 		require.NoError(t, err)
 		require.False(t, owned)
 		return nil
 	}))
 }
 
-func TestFileRowPanicsOnInvalidPersistedFile(t *testing.T) {
+func TestFileRowReportsInvalidPersistedFile(t *testing.T) {
 	t.Parallel()
-	row := fileRow{
+	row := fileMetaRow{
 		ID: 1, OriginalName: "document.pdf", StoredName: uuid.New(),
 		Size: 1, MIMEType: "invalid", UploadedAt: time.Now(), State: domain.FileLoaded,
 	}
-	require.Panics(t, func() { row.toDomain() })
+	_, err := row.toDomain()
+	require.ErrorContains(t, err, "invalid persisted file metadata")
+	require.NotErrorIs(t, err, errs.InvalidInput)
+}
+
+func insertFileMeta(t *testing.T, repo *Repository, input domain.FileMetaInput) domain.FileMeta {
+	t.Helper()
+	file, err := domain.NewFileMeta(input)
+	require.NoError(t, err)
+	saved, err := repo.CreateFileMeta(t.Context(), file)
+	require.NoError(t, err)
+	return saved
+}
+
+func testFileJobs(ids []uuid.UUID, operation domain.FileOperation) []domain.FileJob {
+	now := time.Now()
+	jobs := make([]domain.FileJob, len(ids))
+	for i, id := range ids {
+		jobs[i] = domain.NewFileJob(domain.FileJobInput{StorageID: id, Operation: operation, AvailableAt: now})
+	}
+	return jobs
 }

@@ -13,26 +13,22 @@ type Task interface {
 }
 
 type Worker struct {
-	delay time.Duration
 	task  Task
+	delay time.Duration
 	log   logger.Logger
 }
 
-func New(delay time.Duration, task Task, log logger.Logger) *Worker {
-	return &Worker{delay: delay, task: task, log: log}
+func New(task Task, delay time.Duration, log logger.Logger) *Worker {
+	return &Worker{task: task, delay: delay, log: log}
 }
 
-func (w *Worker) Start(parent context.Context) func() {
-	ctx, cancel := context.WithCancel(parent)
+func (w *Worker) Start(ctx context.Context) func() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		w.run(ctx)
 	}()
-	return func() {
-		cancel()
-		<-done
-	}
+	return func() { <-done }
 }
 
 func (w *Worker) run(ctx context.Context) {

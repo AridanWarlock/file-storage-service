@@ -6,7 +6,7 @@ import (
 	"filestorage/pkg/errs"
 )
 
-type PageLimit = uint64
+type PageLimit uint64
 
 const MaxPageLimit PageLimit = 1000
 
@@ -17,8 +17,8 @@ const (
 	Desc Order = "desc"
 )
 
-func ValidatePageLimit(limit PageLimit) error {
-	if limit == 0 || limit > MaxPageLimit {
+func (l PageLimit) Validate() error {
+	if l == 0 || l > MaxPageLimit {
 		return fmt.Errorf("%w: limit must be between 1 and %d", errs.InvalidInput, MaxPageLimit)
 	}
 	return nil

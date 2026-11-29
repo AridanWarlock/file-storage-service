@@ -13,17 +13,9 @@ import (
 
 	"filestorage/pkg/httpmw"
 	"filestorage/pkg/logger"
-	"filestorage/pkg/validate"
 )
 
 var versionPattern = regexp.MustCompile(`^v[1-9][0-9]*$`)
-
-type Config struct {
-	Address         string        `env:"HTTP_ADDRESS" envDefault:":8080" validate:"required"`
-	ReadTimeout     time.Duration `env:"HTTP_READ_TIMEOUT" envDefault:"15m" validate:"gt=0"`
-	WriteTimeout    time.Duration `env:"HTTP_WRITE_TIMEOUT" envDefault:"20m" validate:"gt=0"`
-	ShutdownTimeout time.Duration `env:"HTTP_SHUTDOWN_TIMEOUT" envDefault:"10s" validate:"gt=0"`
-}
 
 type Route struct {
 	Method  string
@@ -37,18 +29,6 @@ type Server struct {
 	mux     *http.ServeMux
 	timeout time.Duration
 	log     logger.Logger
-}
-
-type errorWriter struct{ log logger.Logger }
-
-func (c Config) Validate() error {
-	if err := validate.Check(validate.V.Struct(c)); err != nil {
-		return fmt.Errorf("HTTP configuration: %w", err)
-	}
-	if _, _, err := net.SplitHostPort(c.Address); err != nil {
-		return fmt.Errorf("HTTP address: %w", err)
-	}
-	return nil
 }
 
 func (r Route) Validate() error {
@@ -75,7 +55,7 @@ func NewServer(cfg Config, middleware httpmw.Middleware, logSink logger.Logger) 
 	return &Server{
 		server: &http.Server{
 			Addr:              cfg.Address,
-			Handler:           middleware.Default(mux),
+			Handler:           middleware(mux),
 			ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout:       cfg.ReadTimeout,
 			WriteTimeout:      cfg.WriteTimeout,
@@ -96,13 +76,9 @@ func (s *Server) RegisterRoutes(routes ...Route) error {
 		}
 	}
 	for _, route := range routes {
-		s.mux.HandleFunc(route.Method+" /api/"+route.Version+route.Path, route.Handler)
+		s.mux.HandleFunc(fmt.Sprintf("%s /api/%s%s", route.Method, route.Version, route.Path), route.Handler)
 	}
 	return nil
-}
-
-func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.server.Handler.ServeHTTP(w, r)
 }
 
 func (s *Server) Run(ctx context.Context) error {
@@ -138,6 +114,8 @@ func (s *Server) Run(ctx context.Context) error {
 		return errors.Join(err, <-served)
 	}
 }
+
+type errorWriter struct{ log logger.Logger }
 
 func (w errorWriter) Write(p []byte) (int, error) {
 	w.log.Error().Msg(strings.TrimSuffix(string(p), "\n"))

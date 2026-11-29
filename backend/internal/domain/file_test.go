@@ -37,7 +37,8 @@ func TestRestoreFileValidatesPersistedMetadata(t *testing.T) {
 	}{
 		{name: "empty name", edit: func(in *FileMetaInput) { in.OriginalName = " " }},
 		{name: "path separator", edit: func(in *FileMetaInput) { in.OriginalName = "dir/name" }},
-		{name: "uploading without expiration", edit: func(in *FileMetaInput) { in.State = FileUploading }},
+		{name: "invalid state", edit: func(in *FileMetaInput) { in.State = "unknown" }},
+		{name: "unicode space at the end", edit: func(in *FileMetaInput) { in.OriginalName = "name\u00a0" }},
 		{name: "negative size", edit: func(in *FileMetaInput) { in.Size = -1 }},
 		{name: "missing storage UUID", edit: func(in *FileMetaInput) { in.StoredName = uuid.Nil }},
 		{name: "invalid MIME type", edit: func(in *FileMetaInput) { in.MIMEType = "unknown" }},

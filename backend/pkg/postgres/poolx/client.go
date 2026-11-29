@@ -6,25 +6,22 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/exaring/otelpgx"
 	"github.com/georgysavva/scany/v2/pgxscan"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/otel/trace"
 
 	"filestorage/pkg/errs"
 )
 
 const connectTimeout = 5 * time.Second
 
-var ErrBuildQuery = errors.New("build SQL query")
-
 type Config struct {
 	ConnectionString string
 	Timeout          time.Duration
-}
-
-type SQLizer interface {
-	ToSql() (string, []any, error)
+	TracerProvider   trace.TracerProvider
 }
 
 type executor interface {
@@ -44,7 +41,17 @@ func New(ctx context.Context, cfg Config) (*Client, error) {
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 
-	pool, err := pgxpool.New(ctx, cfg.ConnectionString)
+	parsed, err := pgxpool.ParseConfig(cfg.ConnectionString)
+	if err != nil {
+		return nil, fmt.Errorf("parse PostgreSQL pool configuration: %w", err)
+	}
+	if cfg.TracerProvider != nil {
+		parsed.ConnConfig.Tracer = otelpgx.NewTracer(
+			otelpgx.WithTracerProvider(cfg.TracerProvider),
+			otelpgx.WithDisableSQLStatementInAttributes(),
+		)
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, parsed)
 	if err != nil {
 		return nil, fmt.Errorf("create PostgreSQL pool: %w", err)
 	}
@@ -59,48 +66,28 @@ func newClient(ctx context.Context, pool *pgxpool.Pool, timeout time.Duration) (
 	return &Client{pool: pool, timeout: timeout}, nil
 }
 
-func (c *Client) Getx(ctx context.Context, dst any, query SQLizer) error {
-	sql, args, err := build(query)
-	if err != nil {
-		return err
-	}
+func (c *Client) Getx(ctx context.Context, dst any, sql string, args ...any) error {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	return translate(pgxscan.Get(ctx, c.executor(ctx), dst, sql, args...))
 }
 
-func (c *Client) Selectx(ctx context.Context, dst any, query SQLizer) error {
-	sql, args, err := build(query)
-	if err != nil {
-		return err
-	}
+func (c *Client) Selectx(ctx context.Context, dst any, sql string, args ...any) error {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	return translate(pgxscan.Select(ctx, c.executor(ctx), dst, sql, args...))
 }
 
-func (c *Client) Execx(ctx context.Context, query SQLizer) error {
-	_, err := c.ExecRows(ctx, query)
+func (c *Client) Execx(ctx context.Context, sql string, args ...any) error {
+	_, err := c.ExecRows(ctx, sql, args...)
 	return err
 }
 
-func (c *Client) ExecRows(ctx context.Context, query SQLizer) (int64, error) {
-	sql, args, err := build(query)
-	if err != nil {
-		return 0, err
-	}
+func (c *Client) ExecRows(ctx context.Context, sql string, args ...any) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	tag, err := c.executor(ctx).Exec(ctx, sql, args...)
 	return tag.RowsAffected(), translate(err)
-}
-
-func build(query SQLizer) (string, []any, error) {
-	sql, args, err := query.ToSql()
-	if err != nil {
-		return "", nil, fmt.Errorf("%w: %w", ErrBuildQuery, err)
-	}
-	return sql, args, nil
 }
 
 func translate(err error) error {
