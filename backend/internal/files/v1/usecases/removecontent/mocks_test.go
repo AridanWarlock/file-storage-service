@@ -106,63 +106,6 @@ func (_c *MockUsecase_RemoveContent_Call) RunAndReturn(run func(ctx context.Cont
 	return _c
 }
 
-// RemovePendingContent provides a mock function for the type MockUsecase
-func (_mock *MockUsecase) RemovePendingContent(ctx context.Context, id uuid.UUID) error {
-	ret := _mock.Called(ctx, id)
-
-	if len(ret) == 0 {
-		panic("no return value specified for RemovePendingContent")
-	}
-
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) error); ok {
-		r0 = returnFunc(ctx, id)
-	} else {
-		r0 = ret.Error(0)
-	}
-	return r0
-}
-
-// MockUsecase_RemovePendingContent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemovePendingContent'
-type MockUsecase_RemovePendingContent_Call struct {
-	*mock.Call
-}
-
-// RemovePendingContent is a helper method to define mock.On call
-//   - ctx context.Context
-//   - id uuid.UUID
-func (_e *MockUsecase_Expecter) RemovePendingContent(ctx any, id any) *MockUsecase_RemovePendingContent_Call {
-	return &MockUsecase_RemovePendingContent_Call{Call: _e.mock.On("RemovePendingContent", ctx, id)}
-}
-
-func (_c *MockUsecase_RemovePendingContent_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockUsecase_RemovePendingContent_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 uuid.UUID
-		if args[1] != nil {
-			arg1 = args[1].(uuid.UUID)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockUsecase_RemovePendingContent_Call) Return(err error) *MockUsecase_RemovePendingContent_Call {
-	_c.Call.Return(err)
-	return _c
-}
-
-func (_c *MockUsecase_RemovePendingContent_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) error) *MockUsecase_RemovePendingContent_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // NewMockPostgres creates a new instance of MockPostgres. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
 // The first argument is typically a *testing.T value.
 func NewMockPostgres(t interface {
@@ -444,72 +387,6 @@ func (_c *MockPostgres_LockFileJob_Call) Return(b bool, err error) *MockPostgres
 }
 
 func (_c *MockPostgres_LockFileJob_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID, token *uuid.UUID) (bool, error)) *MockPostgres_LockFileJob_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// LockRemovalJob provides a mock function for the type MockPostgres
-func (_mock *MockPostgres) LockRemovalJob(ctx context.Context, id uuid.UUID) (bool, error) {
-	ret := _mock.Called(ctx, id)
-
-	if len(ret) == 0 {
-		panic("no return value specified for LockRemovalJob")
-	}
-
-	var r0 bool
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) (bool, error)); ok {
-		return returnFunc(ctx, id)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, uuid.UUID) bool); ok {
-		r0 = returnFunc(ctx, id)
-	} else {
-		r0 = ret.Get(0).(bool)
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, uuid.UUID) error); ok {
-		r1 = returnFunc(ctx, id)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockPostgres_LockRemovalJob_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockRemovalJob'
-type MockPostgres_LockRemovalJob_Call struct {
-	*mock.Call
-}
-
-// LockRemovalJob is a helper method to define mock.On call
-//   - ctx context.Context
-//   - id uuid.UUID
-func (_e *MockPostgres_Expecter) LockRemovalJob(ctx any, id any) *MockPostgres_LockRemovalJob_Call {
-	return &MockPostgres_LockRemovalJob_Call{Call: _e.mock.On("LockRemovalJob", ctx, id)}
-}
-
-func (_c *MockPostgres_LockRemovalJob_Call) Run(run func(ctx context.Context, id uuid.UUID)) *MockPostgres_LockRemovalJob_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 uuid.UUID
-		if args[1] != nil {
-			arg1 = args[1].(uuid.UUID)
-		}
-		run(
-			arg0,
-			arg1,
-		)
-	})
-	return _c
-}
-
-func (_c *MockPostgres_LockRemovalJob_Call) Return(b bool, err error) *MockPostgres_LockRemovalJob_Call {
-	_c.Call.Return(b, err)
-	return _c
-}
-
-func (_c *MockPostgres_LockRemovalJob_Call) RunAndReturn(run func(ctx context.Context, id uuid.UUID) (bool, error)) *MockPostgres_LockRemovalJob_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -82,16 +82,17 @@ func (r *Repository) CreateFileMeta(ctx context.Context, file domain.FileMeta) (
 	return toFileMeta(row), nil
 }
 
-func (r *Repository) MarkFilesToDelete(ctx context.Context, ids []int64) ([]domain.FileMeta, error) {
-	rows, err := r.queries.MarkFilesToDelete(ctx, queries.MarkFilesToDeleteParams{
+func (r *Repository) ScheduleFileRemovals(ctx context.Context, ids []int64) ([]int64, error) {
+	scheduled, err := r.queries.ScheduleFileRemovals(ctx, queries.ScheduleFileRemovalsParams{
 		Ids:          ids,
 		CurrentState: string(domain.FileLoaded),
 		NextState:    string(domain.FileToDelete),
+		Operation:    string(domain.FileRemoveContent),
 	})
 	if err != nil {
-		return nil, fmt.Errorf("mark file metadata for deletion: %w", poolx.Translate(err))
+		return nil, fmt.Errorf("schedule file removals: %w", poolx.Translate(err))
 	}
-	return sliceutils.Map(rows, toFileMeta), nil
+	return scheduled, nil
 }
 
 func (r *Repository) MarkFileLoaded(ctx context.Context, id uuid.UUID) error {

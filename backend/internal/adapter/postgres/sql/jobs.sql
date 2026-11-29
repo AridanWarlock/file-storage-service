@@ -33,11 +33,5 @@ WHERE storage_id = sqlc.arg(storage_id)
   AND token IS NOT DISTINCT FROM sqlc.narg(token)::uuid
 FOR UPDATE;
 
--- name: LockRemovalJob :one
-SELECT storage_id
-FROM file_jobs
-WHERE storage_id = sqlc.arg(storage_id) AND operation = sqlc.arg(operation)
-FOR UPDATE;
-
 -- name: DeleteFileJob :exec
 DELETE FROM file_jobs WHERE storage_id = $1;

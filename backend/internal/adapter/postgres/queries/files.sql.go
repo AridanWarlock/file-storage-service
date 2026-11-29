@@ -232,40 +232,47 @@ func (q *Queries) MarkFileLoaded(ctx context.Context, arg MarkFileLoadedParams) 
 	return result.RowsAffected(), nil
 }
 
-const markFilesToDelete = `-- name: MarkFilesToDelete :many
-UPDATE file_metadata
-SET state = $1
-WHERE id = ANY($2::bigint[]) AND state = $3
-RETURNING id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
+const scheduleFileRemovals = `-- name: ScheduleFileRemovals :many
+WITH marked AS (
+    UPDATE file_metadata
+    SET state = $1
+    WHERE id = ANY($2::bigint[]) AND state = $3
+    RETURNING id, stored_file_name
+), jobs AS (
+    INSERT INTO file_jobs (storage_id, operation, available_at)
+    SELECT stored_file_name, $4, now()
+    FROM marked
+    RETURNING storage_id
+)
+SELECT marked.id
+FROM marked JOIN jobs ON jobs.storage_id = marked.stored_file_name
 `
 
-type MarkFilesToDeleteParams struct {
+type ScheduleFileRemovalsParams struct {
 	NextState    string
 	Ids          []int64
 	CurrentState string
+	Operation    string
 }
 
-func (q *Queries) MarkFilesToDelete(ctx context.Context, arg MarkFilesToDeleteParams) ([]FileMetadatum, error) {
-	rows, err := q.db.Query(ctx, markFilesToDelete, arg.NextState, arg.Ids, arg.CurrentState)
+func (q *Queries) ScheduleFileRemovals(ctx context.Context, arg ScheduleFileRemovalsParams) ([]int64, error) {
+	rows, err := q.db.Query(ctx, scheduleFileRemovals,
+		arg.NextState,
+		arg.Ids,
+		arg.CurrentState,
+		arg.Operation,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []FileMetadatum{}
+	items := []int64{}
 	for rows.Next() {
-		var i FileMetadatum
-		if err := rows.Scan(
-			&i.ID,
-			&i.OriginalFileName,
-			&i.StoredFileName,
-			&i.FileSize,
-			&i.MimeType,
-			&i.UploadDate,
-			&i.State,
-		); err != nil {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
 			return nil, err
 		}
-		items = append(items, i)
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

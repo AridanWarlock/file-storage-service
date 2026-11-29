@@ -12,11 +12,6 @@ type Input struct {
 
 func (in Input) Validate() error { return validate.CheckStruct(in) }
 
-type Result struct {
-	ID  int64
-	Err error
-}
-
 type Usecase interface {
-	DeleteFiles(ctx context.Context, in Input) ([]Result, error)
+	DeleteFiles(ctx context.Context, in Input) ([]int64, error)
 }

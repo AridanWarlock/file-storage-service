@@ -23,17 +23,13 @@ type Postgres interface {
 	ClaimFileJobs(ctx context.Context, limit core.PageLimit) ([]domain.FileJob, error)
 }
 
-type ContentRemover interface {
-	RemoveContent(ctx context.Context, in removecontent.Input) error
-}
-
 type task struct {
 	postgres Postgres
 	recover  recoverupload.Usecase
-	remove   ContentRemover
+	remove   removecontent.Usecase
 }
 
-func NewWorker(postgres Postgres, recover recoverupload.Usecase, remove ContentRemover, log logger.Logger) *worker.Worker {
+func NewWorker(postgres Postgres, recover recoverupload.Usecase, remove removecontent.Usecase, log logger.Logger) *worker.Worker {
 	return worker.New(&task{postgres: postgres, recover: recover, remove: remove}, pollInterval, log)
 }
 

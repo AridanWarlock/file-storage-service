@@ -123,22 +123,3 @@ func (q *Queries) LockFileJob(ctx context.Context, arg LockFileJobParams) (uuid.
 	err := row.Scan(&storage_id)
 	return storage_id, err
 }
-
-const lockRemovalJob = `-- name: LockRemovalJob :one
-SELECT storage_id
-FROM file_jobs
-WHERE storage_id = $1 AND operation = $2
-FOR UPDATE
-`
-
-type LockRemovalJobParams struct {
-	StorageID uuid.UUID
-	Operation string
-}
-
-func (q *Queries) LockRemovalJob(ctx context.Context, arg LockRemovalJobParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, lockRemovalJob, arg.StorageID, arg.Operation)
-	var storage_id uuid.UUID
-	err := row.Scan(&storage_id)
-	return storage_id, err
-}

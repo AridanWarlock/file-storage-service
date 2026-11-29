@@ -19,7 +19,6 @@ import (
 	"filestorage/pkg/core"
 	"filestorage/pkg/errs"
 	"filestorage/pkg/postgres/poolx"
-	"filestorage/pkg/sliceutils"
 )
 
 func integrationRepository(t *testing.T) *Repository {
@@ -120,22 +119,31 @@ func TestFileStatesAndOffsetPagination(t *testing.T) {
 		}
 	}
 
-	_, err = repo.pool.Exec(ctx, "ALTER TABLE file_jobs ADD CHECK (operation <> 'delete')")
+	_, err = repo.pool.Exec(ctx, "ALTER TABLE file_jobs ADD CONSTRAINT reject_test_deletes CHECK (operation <> 'delete')")
 	require.NoError(t, err)
-	err = repo.InTransaction(ctx, func(ctx context.Context) error {
-		ids, err := repo.MarkFilesToDelete(ctx, []int64{first.ID(), second.ID()})
-		if err != nil {
-			return err
-		}
-		require.ElementsMatch(t, []int64{first.ID(), second.ID()}, sliceutils.Map(ids, domain.FileMeta.ID))
-		storageIDs := sliceutils.Map(ids, domain.FileMeta.StoredName)
-		require.ElementsMatch(t, []uuid.UUID{first.StoredName(), second.StoredName()}, storageIDs)
-		return repo.EnqueueFileJobs(ctx, testFileJobs(storageIDs, domain.FileRemoveContent))
-	})
+	ids := []int64{first.ID(), second.ID(), 999999}
+	_, err = repo.ScheduleFileRemovals(ctx, ids)
 	require.Error(t, err)
 	saved, err := repo.GetFileMetaByID(ctx, first.ID())
 	require.NoError(t, err)
 	require.Equal(t, domain.FileLoaded, saved.State())
+
+	_, err = repo.pool.Exec(ctx, "ALTER TABLE file_jobs DROP CONSTRAINT reject_test_deletes")
+	require.NoError(t, err)
+	scheduled, err := repo.ScheduleFileRemovals(ctx, ids)
+	require.NoError(t, err)
+	require.ElementsMatch(t, ids[:2], scheduled)
+	_, err = repo.GetFileMetaByID(ctx, first.ID())
+	require.ErrorIs(t, err, errs.NotFound)
+	jobs, err := repo.ClaimFileJobs(ctx, 2)
+	require.NoError(t, err)
+	require.Len(t, jobs, 2)
+	require.ElementsMatch(t, []uuid.UUID{first.StoredName(), second.StoredName()}, []uuid.UUID{
+		jobs[0].StorageID(), jobs[1].StorageID(),
+	})
+	for _, job := range jobs {
+		require.Equal(t, domain.FileRemoveContent, job.Operation())
+	}
 
 }
 
