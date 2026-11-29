@@ -45,7 +45,7 @@ func (h handler) uploadFiles(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		var maxBytes *http.MaxBytesError
 		if errors.Is(err, errs.TooLarge) || errors.As(err, &maxBytes) {
-			err = &errs.RequestError{Cause: errs.TooLarge, Detail: fmt.Sprintf("Общий размер запроса превышает допустимый предел (%d байт). Разделите файлы на несколько загрузок.", h.cfg.MaxBodyBytes)}
+			err = &errs.RequestError{Cause: errs.TooLarge, Detail: fmt.Sprintf("За одну загрузку можно отправить не более %s. Разделите файлы на несколько загрузок.", formatSizeLimit(h.cfg.MaxBodyBytes))}
 		}
 		h.respond.Error(w, r, err)
 		return

@@ -29,7 +29,7 @@ func (in Input) Validate(cfg Config) error {
 			return &errs.RequestError{Cause: errs.InvalidInput, Detail: fmt.Sprintf("Файл %d (%s) пуст.", i+1, part.Name)}
 		}
 		if part.Size > cfg.MaxFileBytes {
-			return &errs.RequestError{Cause: errs.InvalidInput, Detail: fmt.Sprintf("Файл %d (%s) превышает лимит в %d байт.", i+1, part.Name, cfg.MaxFileBytes)}
+			return &errs.RequestError{Cause: errs.InvalidInput, Detail: fmt.Sprintf("Файл %d (%s) слишком большой. Размер одного файла — не более %s.", i+1, part.Name, formatSizeLimit(cfg.MaxFileBytes))}
 		}
 	}
 	return validate.CheckStruct(in)

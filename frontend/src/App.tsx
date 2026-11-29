@@ -95,7 +95,7 @@ export function App({ api }: { api: FilesGateway }) {
             pageSize={query.limit} onPageSize={files.setPageSize} onInvalidPage={showError} />
         </div>
         <FileTable files={files.page.data} selected={files.selected} disabled={busy} query={query} loading={files.loading}
-          multiPage={files.pageCount > 1} error={Boolean(files.error)}
+          error={Boolean(files.error)}
           downloadURL={api.downloadURL} onSort={files.sort} onToggle={files.toggle} onToggleAll={files.toggleAll} />
       </section>
       {notice && <Toast notice={notice} dismiss={dismiss} />}

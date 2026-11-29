@@ -28,7 +28,6 @@ interface FileTableProps {
   disabled: boolean
   loading: boolean
   error: boolean
-  multiPage: boolean
   query: FileQuery
   onSort: (field: SortField) => void
   downloadURL: (id: number) => string
@@ -36,9 +35,10 @@ interface FileTableProps {
   onToggleAll: () => void
 }
 
-export function FileTable({ files, selected, disabled, loading, error, multiPage, query, onSort, onToggle, onToggleAll, downloadURL }: FileTableProps) {
+export function FileTable({ files, selected, disabled, loading, error, query, onSort, onToggle, onToggleAll, downloadURL }: FileTableProps) {
   const allSelected = files.length > 0 && selected.length === files.length
   const { viewport, hint, wide, update } = useScrollHint<HTMLDivElement>(files.length)
+  const verticalHint = files.length > 10 ? hint : null
 
   useLayoutEffect(() => {
     viewport.current?.scrollTo({ top: 0 })
@@ -46,7 +46,7 @@ export function FileTable({ files, selected, disabled, loading, error, multiPage
 
   return (
     <div className="file-table">
-      <div className="file-table-viewport" data-multi-page={multiPage} data-page-size={query.limit}
+      <div className="file-table-viewport"
         ref={viewport} onScroll={update} tabIndex={files.length ? 0 : undefined} role="region" aria-label="Таблица файлов" aria-busy={loading}>
         {files.length > 0 ? <table aria-label="Список файлов">
           <colgroup><col className="select-column" /><col /><col className="size-column" />
@@ -102,10 +102,10 @@ export function FileTable({ files, selected, disabled, loading, error, multiPage
         )}
       </div>
       {loading && <div className="table-loading" role="status"><span><LoaderCircle size={17} /> Загружаем список…</span></div>}
-      {files.length > 0 && (multiPage || hint || wide) && (
+      {files.length > 0 && (
         <div className="table-scroll-hint">
-          {hint ? <span><ChevronsDown size={16} /> {hint === 'more' ? 'Прокрутите таблицу вниз' : 'Конец страницы'}</span>
-            : multiPage && <span>Все строки страницы видны</span>}
+          {verticalHint ? <span><ChevronsDown size={16} /> {verticalHint === 'more' ? 'Прокрутите таблицу вниз' : 'Конец страницы'}</span>
+            : <span>Все файлы на странице видны</span>}
           {wide && <span><ChevronsLeftRight size={16} /> Прокрутите таблицу вбок</span>}
         </div>
       )}

@@ -93,3 +93,13 @@ func TestUploadRejectsEntireInvalidBatchBeforeStoringAnyFile(t *testing.T) {
 		})
 	}
 }
+
+func TestUploadReportsFileLimitInReadableUnits(t *testing.T) {
+	t.Parallel()
+	const limit = 256 << 20
+	in := Input{Files: []Part{{Name: "large.txt", Size: limit + 1, Content: strings.NewReader("")}}}
+	err := in.Validate(Config{MaxFiles: 1, MaxFileBytes: limit})
+
+	require.ErrorIs(t, err, errs.InvalidInput)
+	require.ErrorContains(t, err, "не более 256 МиБ")
+}

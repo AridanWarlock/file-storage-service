@@ -8,7 +8,11 @@
   display: flex; align-items: center; gap: .4rem; margin: 0;
 }
 .search { flex: 1 1 12rem; max-width: 23rem; margin-left: auto; }
-.search input { min-width: 0; }
+.toolbar .search input[type="search"] {
+  flex: 1; min-width: 0; min-height: 0; box-sizing: border-box;
+  background-image: none; padding-block: 0; padding-inline: var(--pico-form-element-spacing-horizontal);
+}
+.search .icon-button { box-sizing: border-box; }
 .search input::-webkit-search-cancel-button { display: none; }
 .toolbar :is(input, button), .page-strip :is(input, select, button) {
   height: var(--control-height); margin: 0; line-height: 1.2;
@@ -45,10 +49,11 @@
 .selection-count[data-empty="true"] { visibility: hidden; }
 .empty { min-height: 6rem; display: grid; align-content: center; justify-items: center; gap: .45rem; color: var(--muted); padding: 1rem; }
 .file-panel table { table-layout: fixed; width: 100%; min-width: 36rem; margin: 0; }
-.file-table { position: relative; }
-.file-table-viewport { min-height: 6rem; max-height: min(65vh, 34rem); overflow: auto; scrollbar-gutter: stable; }
-.file-table-viewport[data-multi-page="true"] { height: min(65vh, 34rem); }
-.file-table-viewport[data-multi-page="true"][data-page-size="10"] { height: min(65vh, 28.8rem); }
+.file-table { position: relative; --table-header-height: 2.65rem; --table-row-height: 2.7rem; }
+.file-table-viewport {
+  height: calc(var(--table-header-height) + 10 * var(--table-row-height) + 1rem);
+  overflow: auto; scrollbar-gutter: stable; scrollbar-width: thin;
+}
 .table-loading { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; z-index: 1; }
 .table-loading span {
   display: inline-flex; align-items: center; gap: .45rem; padding: .42rem .7rem; border: 1px solid var(--line);
@@ -60,7 +65,8 @@
 }
 .table-scroll-hint span { display: inline-flex; align-items: center; gap: .3rem; }
 .file-panel :is(td, th) { padding: .31rem .65rem; }
-.file-panel th { position: sticky; top: 0; background: #f6f8fc; color: #425575; }
+.file-panel th { height: var(--table-header-height); position: sticky; top: 0; background: #f6f8fc; color: #425575; }
+.file-panel td { height: var(--table-row-height); }
 .file-panel tbody tr:hover td { background: #f7faff; }
 .file-panel :is(td, th) input { margin: 0; }
 .file-panel tr:last-child td { border-bottom: 0; }
@@ -77,4 +83,5 @@
 @media (max-width: 540px) {
   .search { order: 3; max-width: none; flex-basis: 100%; }
   .download-all span { display: none; }
+  .table-scroll-hint { flex-direction: column; }
 }

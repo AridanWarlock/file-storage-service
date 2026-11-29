@@ -79,14 +79,16 @@ func TestUploadRouteRejectsEntireInvalidBatch(t *testing.T) {
 
 func TestUploadRouteRejectsOversizedBody(t *testing.T) {
 	t.Parallel()
-	cfg := Config{MaxFiles: 2, MaxFileBytes: 8, MaxBodyBytes: 16}
+	cfg := Config{MaxFiles: 2, MaxFileBytes: 256 << 20, MaxBodyBytes: 1 << 30}
 	req := multipartRequest(t, "files", testFile{"ok.txt", "ok"})
+	req.ContentLength = cfg.MaxBodyBytes + 1
 	recorder := httptest.NewRecorder()
 	log := logger.NewWriter(io.Discard)
 
 	Route(NewMockUsecase(t), httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, recorder.Code)
+	require.Contains(t, recorder.Body.String(), "не более 1 ГиБ")
 }
 
 type testFile struct {
