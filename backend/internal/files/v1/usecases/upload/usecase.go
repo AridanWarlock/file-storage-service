@@ -40,11 +40,10 @@ type Storage interface {
 type usecase struct {
 	postgres Postgres
 	storage  Storage
-	cfg      Config
 }
 
-func New(postgres Postgres, storage Storage, cfg Config) Usecase {
-	return &usecase{postgres: postgres, storage: storage, cfg: cfg}
+func New(postgres Postgres, storage Storage) Usecase {
+	return &usecase{postgres: postgres, storage: storage}
 }
 
 type preparedFile struct {
@@ -53,7 +52,7 @@ type preparedFile struct {
 }
 
 func (u *usecase) UploadFiles(ctx context.Context, in Input) (Output, error) {
-	if err := in.Validate(u.cfg); err != nil {
+	if err := in.Validate(); err != nil {
 		return Output{}, err
 	}
 	files, err := prepareFiles(ctx, in.Files)

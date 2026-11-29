@@ -57,8 +57,7 @@ func TestUploadPreservesResultsAfterOperationalFailures(t *testing.T) {
 	db.EXPECT().DeleteFileJob(mock.Anything, second).
 		Run(func(_ context.Context, _ uuid.UUID) { finalized = true }).Return(nil).Once()
 
-	cfg := Config{MaxFiles: 3, MaxFileBytes: 10}
-	out, err := New(db, disk, cfg).UploadFiles(ctx, Input{Files: []Part{
+	out, err := New(db, disk).UploadFiles(ctx, Input{Files: []Part{
 		{Name: "first.txt", Size: 1, Content: strings.NewReader("a")},
 		{Name: " second.txt ", Size: 2, Content: strings.NewReader("ok")},
 		{Name: "third.txt", Size: 2, Content: strings.NewReader("ok")},
@@ -80,26 +79,14 @@ func TestUploadRejectsEntireInvalidBatchBeforeStoringAnyFile(t *testing.T) {
 	}{
 		{name: "empty file", part: Part{Name: "empty.txt", Content: strings.NewReader("")}},
 		{name: "invalid name", part: Part{Name: "..", Size: 1, Content: strings.NewReader("x")}},
-		{name: "too large", part: Part{Name: "large.txt", Size: 11, Content: strings.NewReader("12345678901")}},
 		{name: "truncated header", part: Part{Name: "short.txt", Size: 2, Content: strings.NewReader("x")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			cfg := Config{MaxFiles: 2, MaxFileBytes: 10}
 			in := Input{Files: []Part{{Name: "valid.txt", Size: 2, Content: strings.NewReader("ok")}, tc.part}}
-			out, err := New(NewMockPostgres(t), NewMockStorage(t), cfg).UploadFiles(t.Context(), in)
+			out, err := New(NewMockPostgres(t), NewMockStorage(t)).UploadFiles(t.Context(), in)
 			require.ErrorIs(t, err, errs.InvalidInput)
 			require.Empty(t, out.Files)
 		})
 	}
-}
-
-func TestUploadReportsFileLimitInReadableUnits(t *testing.T) {
-	t.Parallel()
-	const limit = 256 << 20
-	in := Input{Files: []Part{{Name: "large.txt", Size: limit + 1, Content: strings.NewReader("")}}}
-	err := in.Validate(Config{MaxFiles: 1, MaxFileBytes: limit})
-
-	require.ErrorIs(t, err, errs.InvalidInput)
-	require.ErrorContains(t, err, "не более 256 МиБ")
 }

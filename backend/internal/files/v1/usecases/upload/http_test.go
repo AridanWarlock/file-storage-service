@@ -60,24 +60,28 @@ func TestUploadRouteRejectsWrongField(t *testing.T) {
 
 func TestUploadRouteRejectsEntireInvalidBatch(t *testing.T) {
 	t.Parallel()
-	for _, last := range []testFile{
-		{"empty.txt", ""},
-		{"..", "invalid"},
-		{"large.txt", "0123456789"},
+	for _, tc := range []struct {
+		name   string
+		files  []testFile
+		detail string
+	}{
+		{name: "empty file", files: []testFile{{"empty.txt", ""}}, detail: "Файл 2 (empty.txt) пуст."},
+		{name: "oversized file", files: []testFile{{"large.txt", strings.Repeat("a", 1025)}}, detail: "не более 1 КиБ"},
+		{name: "too many files", files: []testFile{{"two.txt", "two"}, {"three.txt", "three"}}, detail: "до 2 файлов"},
 	} {
-		t.Run(last.name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			cfg := Config{MaxFiles: 2, MaxFileBytes: 8, MaxBodyBytes: 1024}
-			req := multipartRequest(t, "files", testFile{"ok.txt", "ok"}, last)
+			cfg := Config{MaxFiles: 2, MaxFileBytes: 1 << 10, MaxBodyBytes: 4 << 10}
+			files := append([]testFile{{"ok.txt", "ok"}}, tc.files...)
+			req := multipartRequest(t, "files", files...)
 			recorder := httptest.NewRecorder()
 			log := logger.NewWriter(io.Discard)
-			usecase := New(NewMockPostgres(t), NewMockStorage(t), cfg)
 
-			Route(usecase, httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
+			Route(NewMockUsecase(t), httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
 
 			require.Equal(t, http.StatusBadRequest, recorder.Code)
 			require.Contains(t, recorder.Body.String(), `"error":"invalid request"`)
-			require.Contains(t, recorder.Body.String(), `"detail":`)
+			require.Contains(t, recorder.Body.String(), tc.detail)
 		})
 	}
 }

@@ -2,11 +2,6 @@ import type { DeleteResult, FilePage, FileQuery, FilesGateway, UploadResult } fr
 
 const filesPath = '/api/v1/files'
 
-interface UploadLimits {
-  maxBodyBytes: number
-  maxBodySize: string
-}
-
 const errors: Record<string, string> = {
   'invalid request': 'Сервер отклонил параметры запроса.',
   'request exceeds a size limit': 'Запрос превышает допустимый размер.',
@@ -40,14 +35,7 @@ export function listFiles(query: FileQuery, signal: AbortSignal) {
   return request<FilePage>(`${filesPath}?${params}`, { signal })
 }
 
-export async function uploadFiles(files: File[], onProgress: (percent: number) => void) {
-  const limits = await request<UploadLimits>(`${filesPath}/upload-limits`)
-  const bytes = files.reduce((sum, file) => sum + file.size, 0)
-  // Multipart headers and boundaries also count toward the server limit.
-  if (bytes >= limits.maxBodyBytes) {
-    throw new Error(`За одну загрузку можно отправить не более ${limits.maxBodySize}. Разделите файлы на несколько загрузок.`)
-  }
-
+export function uploadFiles(files: File[], onProgress: (percent: number) => void) {
   const body = new FormData()
   for (const file of files) {
     body.append('files', file)

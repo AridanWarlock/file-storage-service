@@ -2,11 +2,9 @@ package upload
 
 import (
 	"context"
-	"fmt"
 	"io"
 
 	"filestorage/internal/domain"
-	"filestorage/pkg/errs"
 	"filestorage/pkg/validate"
 )
 
@@ -20,18 +18,7 @@ type Input struct {
 	Files []Part `validate:"required,min=1,dive"`
 }
 
-func (in Input) Validate(cfg Config) error {
-	if len(in.Files) > cfg.MaxFiles {
-		return &errs.RequestError{Cause: errs.InvalidInput, Detail: fmt.Sprintf("За один запрос можно загрузить до %d файлов.", cfg.MaxFiles)}
-	}
-	for i, part := range in.Files {
-		if part.Size == 0 {
-			return &errs.RequestError{Cause: errs.InvalidInput, Detail: fmt.Sprintf("Файл %d (%s) пуст.", i+1, part.Name)}
-		}
-		if part.Size > cfg.MaxFileBytes {
-			return &errs.RequestError{Cause: errs.InvalidInput, Detail: fmt.Sprintf("Файл %d (%s) слишком большой. Размер одного файла — не более %s.", i+1, part.Name, formatSizeLimit(cfg.MaxFileBytes))}
-		}
-	}
+func (in Input) Validate() error {
 	return validate.CheckStruct(in)
 }
 
