@@ -23,7 +23,7 @@ export interface DeleteResult {
   error?: string
 }
 
-export type SortField = 'uploadDate' | 'fileName' | 'fileSize'
+export type SortField = 'uploadDate' | 'fileName' | 'fileSize' | 'mimeType'
 export interface FileQuery {
   name: string
   sort: SortField

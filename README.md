@@ -20,7 +20,7 @@ make up
 
 | Метод | Путь | Запрос и ответ |
 | --- | --- | --- |
-| GET | `/api/v1/files` | `200`, страница `{data, total}`. Поддерживаются `limit`, `offset`, `sort`, `order` и фильтры `name`, `mime`, `from`, `to`. |
+| GET | `/api/v1/files` | `200`, страница `{data, total}`. Поддерживаются `limit`, `offset`, `order`, сортировка `sort=uploadDate\|fileName\|fileSize\|mimeType` и фильтры `name`, `mime`, `from`, `to`. |
 | POST | `/api/v1/files` | Multipart-поле `files` с одним или несколькими файлами. Возвращает `200` с результатом по каждому файлу. |
 | GET | `/api/v1/files/{id}/download` | Файл с исходным именем во вложении. При отсутствии файла возвращается `404`. |
 | DELETE | `/api/v1/files` | JSON `{"ids":[1,2]}`. Возвращает `200` с результатом по каждому ID, включая `not_found` для отсутствующих файлов. |

@@ -157,6 +157,8 @@ ORDER BY
   CASE WHEN $6 = 'fileName' AND $7 = 'desc' THEN original_file_name END DESC,
   CASE WHEN $6 = 'fileSize' AND $7 = 'asc' THEN file_size END ASC,
   CASE WHEN $6 = 'fileSize' AND $7 = 'desc' THEN file_size END DESC,
+  CASE WHEN $6 = 'mimeType' AND $7 = 'asc' THEN mime_type END ASC,
+  CASE WHEN $6 = 'mimeType' AND $7 = 'desc' THEN mime_type END DESC,
   CASE WHEN $7 = 'asc' THEN id END ASC,
   CASE WHEN $7 = 'desc' THEN id END DESC
 LIMIT $9::bigint OFFSET $8::bigint

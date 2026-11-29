@@ -22,6 +22,8 @@ ORDER BY
   CASE WHEN sqlc.arg(sort_by) = 'fileName' AND sqlc.arg(sort_order) = 'desc' THEN original_file_name END DESC,
   CASE WHEN sqlc.arg(sort_by) = 'fileSize' AND sqlc.arg(sort_order) = 'asc' THEN file_size END ASC,
   CASE WHEN sqlc.arg(sort_by) = 'fileSize' AND sqlc.arg(sort_order) = 'desc' THEN file_size END DESC,
+  CASE WHEN sqlc.arg(sort_by) = 'mimeType' AND sqlc.arg(sort_order) = 'asc' THEN mime_type END ASC,
+  CASE WHEN sqlc.arg(sort_by) = 'mimeType' AND sqlc.arg(sort_order) = 'desc' THEN mime_type END DESC,
   CASE WHEN sqlc.arg(sort_order) = 'asc' THEN id END ASC,
   CASE WHEN sqlc.arg(sort_order) = 'desc' THEN id END DESC
 LIMIT sqlc.arg(page_limit)::bigint OFFSET sqlc.arg(page_offset)::bigint;

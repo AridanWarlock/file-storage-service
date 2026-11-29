@@ -10,7 +10,7 @@ export function readFileQuery(): FileQuery {
 
   return {
     name: params.get('name')?.trim() ?? '',
-    sort: sort === 'fileName' || sort === 'fileSize' ? sort : defaultFileQuery.sort,
+    sort: sort === 'fileName' || sort === 'fileSize' || sort === 'mimeType' ? sort : defaultFileQuery.sort,
     order: params.get('order') === 'asc' ? 'asc' : 'desc',
     limit,
     offset: Number.isSafeInteger(offset) && Number.isInteger(page) && offset >= 0 ? offset : 0,

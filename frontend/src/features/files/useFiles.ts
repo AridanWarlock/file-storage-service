@@ -49,7 +49,7 @@ export function useFiles(listFiles: FilesGateway['list'], initialQuery: FileQuer
       if (filter !== query.name) change({ ...query, name: filter, offset: 0 })
     },
     sort: (field: SortField) => {
-      let order: FileQuery['order'] = field === 'fileName' ? 'asc' : 'desc'
+      let order: FileQuery['order'] = field === 'fileName' || field === 'mimeType' ? 'asc' : 'desc'
       if (field === query.sort) order = query.order === 'asc' ? 'desc' : 'asc'
       change({ ...query, sort: field, order, offset: 0 })
     },

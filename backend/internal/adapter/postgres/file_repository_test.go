@@ -147,6 +147,40 @@ func TestFileStatesAndOffsetPagination(t *testing.T) {
 
 }
 
+func TestFileMIMETypeSortAcrossPages(t *testing.T) {
+	t.Parallel()
+	repo := integrationRepository(t)
+	now := time.Now()
+	var ids []int64
+	for _, mimeType := range []string{"text/plain", "application/json", "text/plain"} {
+		file := insertFileMeta(t, repo, domain.FileMetaInput{
+			OriginalName: "fixture",
+			StoredName:   uuid.New(),
+			Size:         1,
+			MIMEType:     mimeType,
+			UploadedAt:   now,
+			State:        domain.FileLoaded,
+		})
+		ids = append(ids, file.ID())
+	}
+
+	for _, tc := range []struct {
+		order core.Order
+		want  []int64
+	}{
+		{order: core.Asc, want: []int64{ids[1], ids[0], ids[2]}},
+		{order: core.Desc, want: []int64{ids[2], ids[0], ids[1]}},
+	} {
+		query := domain.FileQuery{Sort: domain.FileSortMIMEType, Order: tc.order}
+		for offset, id := range tc.want {
+			page, total := testPage(t, repo, query, core.PageOffset(offset))
+			require.EqualValues(t, len(ids), total)
+			require.Len(t, page, 1)
+			require.Equal(t, id, page[0].ID())
+		}
+	}
+}
+
 func TestJobLeaseAndParallelClaims(t *testing.T) {
 	t.Parallel()
 	repo := integrationRepository(t)

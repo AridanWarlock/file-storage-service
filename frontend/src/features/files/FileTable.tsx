@@ -69,7 +69,7 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
               </th>
               {sortHeading('fileName', 'Имя файла')}
               {sortHeading('fileSize', 'Размер')}
-              <th scope="col">MIME-тип</th>
+              {sortHeading('mimeType', 'MIME-тип')}
               {sortHeading('uploadDate', 'Загружен')}
               <th scope="col"><span className="sr-only">Скачивание</span></th>
             </tr>
