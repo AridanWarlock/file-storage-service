@@ -1,0 +1,40 @@
+name: Backend
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: file_storage_test
+          POSTGRES_USER: file_storage
+          POSTGRES_PASSWORD: file_storage_dev
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U file_storage -d file_storage_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    env:
+      TEST_DATABASE_URL: postgres://file_storage:file_storage_dev@localhost:5432/file_storage_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-go@v7.1.0
+        with:
+          go-version: "1.27.3"
+          cache-dependency-path: backend/go.sum
+      - run: make tools
+      - run: |
+          make sqlc
+          git diff --exit-code -- backend/internal/adapter/postgres/queries
+          test -z "$(git ls-files --others --exclude-standard -- backend/internal/adapter/postgres/queries)"
+      - run: GOOSE_DBSTRING="$TEST_DATABASE_URL" make migrate
+      - run: make check
+      - run: make test-race

@@ -1,0 +1,11 @@
+dir: '{{.InterfaceDir}}'
+filename: mocks_test.go
+formatter: gofmt
+pkgname: '{{.SrcPackageName}}'
+template: testify
+packages:
+  filestorage:
+    config:
+      recursive: true
+      all: true
+      include-auto-generated: true

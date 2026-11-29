@@ -4,6 +4,7 @@
 /.bin/
 /.logs/
 /uploads/
+/secrets/
 /frontend/node_modules/
 /frontend/dist/
 .DS_Store
