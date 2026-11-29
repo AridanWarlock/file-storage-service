@@ -48,7 +48,7 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
         ref={viewport} onScroll={update} aria-label="Таблица файлов" aria-busy={loading}>
         {files.length > 0 && <table aria-label="Список файлов">
           <colgroup><col className="select-column" /><col /><col className="size-column" />
-            <col className="date-column" /><col className="download-column" /></colgroup>
+            <col className="date-column" /><col className="mime-column" /><col className="download-column" /></colgroup>
           <thead>
             <tr>
               <th scope="col">
@@ -64,6 +64,7 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
                   </th>
                 )
               })}
+              <th scope="col">MIME-тип</th>
               <th scope="col"><span className="sr-only">Скачивание</span></th>
             </tr>
           </thead>
@@ -84,6 +85,7 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
                 <td>
                   <time className="truncate" dateTime={file.uploadDate} title={fullDateFormat.format(new Date(file.uploadDate))}>{dateFormat.format(new Date(file.uploadDate))}</time>
                 </td>
+                <td><span className="truncate" title={file.mimeType}>{file.mimeType}</span></td>
                 <td>
                   <a className="icon-button" href={downloadURL(file.id)} download aria-label={`Скачать ${file.fileName}`} title="Скачать">
                     <Download size={17} aria-hidden="true" />

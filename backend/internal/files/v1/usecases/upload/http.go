@@ -78,6 +78,11 @@ func (h handler) uploadFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := h.usecase.UploadFiles(r.Context(), in)
 	if err != nil {
+		var invalid *invalidFileError
+		if errors.As(err, &invalid) {
+			detail := fmt.Sprintf("Не удалось принять файл %d (%s): проверьте имя и содержимое.", invalid.number, invalid.name)
+			err = &errs.RequestError{Cause: err, Detail: detail}
+		}
 		h.respond.Error(w, r, err)
 		return
 	}

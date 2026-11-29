@@ -14,8 +14,8 @@ import (
 type Config struct {
 	Host     string        `env:"POSTGRES_HOST" validate:"required"`
 	Port     uint16        `env:"POSTGRES_PORT" envDefault:"5432" validate:"gt=0"`
-	Database secret.Secret `env:"POSTGRES_DB" validate:"required"`
-	User     secret.Secret `env:"POSTGRES_USER" validate:"required"`
+	Database secret.Secret `env:"POSTGRES_DB,required" validate:"required"`
+	User     secret.Secret `env:"POSTGRES_USER,required" validate:"required"`
 	Password secret.Secret `env:"POSTGRES_PASSWORD,required" validate:"required"`
 	SSLMode  string        `env:"POSTGRES_SSLMODE" envDefault:"disable" validate:"oneof=disable allow prefer require verify-ca verify-full"`
 	Timeout  time.Duration `env:"POSTGRES_TIMEOUT" envDefault:"5s" validate:"gt=0"`

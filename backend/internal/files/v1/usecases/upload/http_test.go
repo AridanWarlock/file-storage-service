@@ -100,6 +100,20 @@ func TestUploadRouteRejectsOversizedBody(t *testing.T) {
 	require.Contains(t, recorder.Body.String(), "не более 1 ГиБ")
 }
 
+func TestUploadRouteReportsInvalidFileFromUsecase(t *testing.T) {
+	t.Parallel()
+	log := logger.NewWriter(io.Discard)
+	cfg := Config{MaxFiles: 2, MaxFileBytes: 8, MaxBodyBytes: 1024}
+	req := multipartRequest(t, "files", testFile{"one.txt", "ok"}, testFile{"..", "bad"})
+	recorder := httptest.NewRecorder()
+	usecase := New(NewMockPostgres(t), NewMockStorage(t))
+
+	Route(usecase, httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
+
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	require.Contains(t, recorder.Body.String(), "Не удалось принять файл 2 (..)")
+}
+
 func TestUploadStopsReadingOversizedRequest(t *testing.T) {
 	t.Parallel()
 	const limit = 1 << 10

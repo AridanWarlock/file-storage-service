@@ -60,7 +60,7 @@
 }
 .selection-count[data-empty="true"] { visibility: hidden; }
 .empty { min-height: 6rem; display: grid; align-content: center; justify-items: center; gap: .45rem; color: var(--muted); padding: 1rem; }
-.file-panel table { table-layout: fixed; width: 100%; min-width: 36rem; margin: 0; }
+.file-panel table { table-layout: fixed; width: 100%; min-width: 48rem; margin: 0; }
 .file-table { position: relative; --table-header-height: 2.65rem; --table-row-height: 2.7rem; }
 .file-table-viewport {
   height: calc(var(--table-header-height) + 10 * var(--table-row-height) + 1rem);
@@ -84,6 +84,7 @@
 .file-panel tr:last-child td { border-bottom: 0; }
 .select-column { width: 3.1rem; }
 .size-column { width: 7rem; }
+.mime-column { width: 12rem; }
 .date-column { width: 13rem; }
 .download-column { width: 3.3rem; }
 .file-name { display: flex; min-width: 0; align-items: center; gap: .45rem; }

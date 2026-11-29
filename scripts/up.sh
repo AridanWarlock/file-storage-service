@@ -2,6 +2,24 @@
 set -eu
 umask 077
 
+for dependency in docker openssl curl; do
+    if ! command -v "$dependency" >/dev/null 2>&1; then
+        printf 'Required command not found: %s\n' "$dependency" >&2
+        exit 1
+    fi
+done
+if ! docker compose version >/dev/null; then
+    printf '%s\n' 'Docker Compose v2 is required.' >&2
+    exit 1
+fi
+
+startup_failure() {
+    printf '%s\n' "$2" >&2
+    docker compose ps --all >&2 || :
+    docker compose logs --no-color --tail=100 >&2 || :
+    exit "$1"
+}
+
 settings=$(docker compose config --environment)
 value() { printf '%s\n' "$settings" | sed -n "s/^$1=//p"; }
 
@@ -59,8 +77,8 @@ if [ ! -e "$password_file" ]; then
     write_secret "$password_file" "$password"
 fi
 
-docker compose up --build --wait
-address=$(docker compose port frontend 8080)
+docker compose up --build --wait || startup_failure "$?" 'Docker Compose failed to start the app.'
+address=$(docker compose port frontend 8080) || startup_failure "$?" 'Could not find the frontend port.'
 for attempt in 1 2 3 4 5 6 7 8 9 10; do
     if curl -fsS --max-time 2 "http://$address/" >/dev/null 2>&1 &&
         curl -fsS --max-time 2 "http://$address/api/v1/files?limit=1" >/dev/null 2>&1; then
@@ -69,5 +87,4 @@ for attempt in 1 2 3 4 5 6 7 8 9 10; do
     fi
     sleep 1
 done
-printf '%s\n' 'The app did not become ready. Run docker compose logs frontend app.' >&2
-exit 1
+startup_failure 1 'The app did not become ready.'
