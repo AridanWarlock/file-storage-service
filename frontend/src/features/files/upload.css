@@ -1,5 +1,11 @@
 html:has(dialog[open]), body:has(dialog[open]) { overflow: hidden; }
 .upload-trigger { margin: 0 0 0 auto; display: inline-flex; align-items: center; gap: .4rem; }
+.upload-trigger, .upload-actions button[type="submit"] {
+  --pico-primary-background: var(--accent);
+  --pico-primary-border: var(--accent);
+  --pico-primary-hover-background: #1c468f;
+  --pico-primary-hover-border: var(--pico-primary-hover-background);
+}
 dialog:has(.upload-dialog) { overscroll-behavior: contain; padding: .75rem; }
 dialog:has(.upload-dialog)::backdrop { background: #14244499; backdrop-filter: blur(4px); }
 .upload-dialog {

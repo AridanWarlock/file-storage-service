@@ -20,7 +20,6 @@ type Querier interface {
 	ExpediteUpload(ctx context.Context, arg ExpediteUploadParams) error
 	GetFileMetaByID(ctx context.Context, arg GetFileMetaByIDParams) (FileMetadatum, error)
 	GetFileMetaByStorageID(ctx context.Context, storageID uuid.UUID) (FileMetadatum, error)
-	ListArchiveFileMeta(ctx context.Context, arg ListArchiveFileMetaParams) ([]FileMetadatum, error)
 	ListFileMeta(ctx context.Context, arg ListFileMetaParams) ([]FileMetadatum, error)
 	LockFileJob(ctx context.Context, arg LockFileJobParams) (uuid.UUID, error)
 	MarkFileLoaded(ctx context.Context, arg MarkFileLoadedParams) (int64, error)

@@ -31,13 +31,6 @@ SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_da
 FROM file_metadata
 WHERE id = sqlc.arg(id) AND state = sqlc.arg(state);
 
--- name: ListArchiveFileMeta :many
-SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
-FROM file_metadata
-WHERE state = sqlc.arg(state) AND id <= sqlc.arg(max_id)
-ORDER BY id DESC
-LIMIT sqlc.arg(batch_size)::bigint;
-
 -- name: GetFileMetaByStorageID :one
 SELECT id, original_file_name, stored_file_name, file_size, mime_type, upload_date, state
 FROM file_metadata

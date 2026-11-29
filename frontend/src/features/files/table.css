@@ -10,12 +10,12 @@
 .search { flex: 1 1 12rem; max-width: 23rem; margin-left: auto; }
 .search input { min-width: 0; }
 .search input::-webkit-search-cancel-button { display: none; }
-.toolbar :is(input, button, .archive-button), .page-strip :is(input, select, button) {
+.toolbar :is(input, button), .page-strip :is(input, select, button) {
   height: var(--control-height); margin: 0; line-height: 1.2;
 }
 .actions button { display: inline-flex; gap: .35rem; align-items: center; white-space: nowrap; width: auto; }
 .reset-search[data-empty="true"] { visibility: hidden; }
-.archive-button { gap: .35rem; padding-inline: .55rem; white-space: nowrap; }
+.download-all { padding-inline: .55rem; }
 .pagination-controls { flex-wrap: wrap; max-width: 100%; gap: .55rem; }
 .pagination { display: flex; align-items: center; gap: .25rem; }
 .pagination :is(.page-button, .page-gap) { min-width: 2rem; text-align: center; font-variant-numeric: tabular-nums; }
@@ -76,5 +76,5 @@
 }
 @media (max-width: 540px) {
   .search { order: 3; max-width: none; flex-basis: 100%; }
-  .archive-button span { display: none; }
+  .download-all span { display: none; }
 }

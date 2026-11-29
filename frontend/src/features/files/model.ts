@@ -42,5 +42,5 @@ export interface FilesGateway {
   upload: (files: File[], onProgress: (percent: number) => void) => Promise<UploadResult[]>
   remove: (ids: number[]) => Promise<DeleteResult[]>
   downloadURL: (id: number) => string
-  archiveURL: string
+  downloadAll: () => Promise<number>
 }
