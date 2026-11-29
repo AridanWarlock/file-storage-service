@@ -4,22 +4,7 @@ formatter: gofmt
 pkgname: '{{.SrcPackageName}}'
 template: testify
 packages:
-  filestorage/internal/files/v1/jobs:
-    interfaces:
-      Postgres:
-  filestorage/internal/files/v1/usecases/download:
+  filestorage/internal/files/v1:
     config:
-      all: true
-  filestorage/internal/files/v1/usecases/list:
-    config:
-      all: true
-  filestorage/internal/files/v1/usecases/recoverupload:
-    interfaces:
-      Postgres:
-      Storage:
-  filestorage/internal/files/v1/usecases/remove:
-    config:
-      all: true
-  filestorage/internal/files/v1/usecases/upload:
-    config:
-      all: true
+      recursive: true
+      include-interface-regex: '^(Postgres|Storage|Usecase)$'

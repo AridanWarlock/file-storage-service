@@ -26,13 +26,13 @@ const (
 )
 
 type FileMeta struct {
-	id           int64
-	originalName string
-	storedName   uuid.UUID
-	size         int64
-	mimeType     string
-	uploadedAt   time.Time
-	state        FileState
+	id           int64     `validate:"gte=0"`
+	originalName string    `validate:"required,ne=.,ne=.."`
+	storedName   uuid.UUID `validate:"required"`
+	size         int64     `validate:"gte=0"`
+	mimeType     string    `validate:"required"`
+	uploadedAt   time.Time `validate:"required"`
+	state        FileState `validate:"oneof=uploading loaded to_delete"`
 }
 
 type FileMetaInput struct {
@@ -69,18 +69,7 @@ func RestoreFileMeta(id int64, in FileMetaInput) (FileMeta, error) {
 }
 
 func (f FileMeta) Validate() error {
-	fields := struct {
-		Name       string    `validate:"required,ne=.,ne=.."`
-		ID         uuid.UUID `validate:"required"`
-		Size       int64     `validate:"gte=0"`
-		MIME       string    `validate:"required"`
-		UploadedAt time.Time `validate:"required"`
-		State      FileState `validate:"oneof=uploading loaded to_delete"`
-	}{
-		Name: f.originalName, ID: f.storedName, Size: f.size,
-		MIME: f.mimeType, UploadedAt: f.uploadedAt, State: f.state,
-	}
-	if err := validate.CheckStruct(fields); err != nil {
+	if err := validate.CheckPrivateStruct(&f); err != nil {
 		return err
 	}
 	if err := validateOriginalName(f.originalName); err != nil {

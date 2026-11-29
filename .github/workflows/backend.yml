@@ -31,6 +31,10 @@ jobs:
           go-version: "1.27.3"
           cache-dependency-path: backend/go.sum
       - run: make tools
+      - run: |
+          make sqlc
+          git diff --exit-code -- backend/internal/adapter/postgres/queries
+          test -z "$(git ls-files --others --exclude-standard -- backend/internal/adapter/postgres/queries)"
       - run: GOOSE_DBSTRING="$TEST_DATABASE_URL" make migrate
       - run: make check
       - run: make test-race

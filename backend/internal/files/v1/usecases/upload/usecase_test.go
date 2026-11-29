@@ -47,17 +47,19 @@ func TestUploadContinuesAfterFailedFile(t *testing.T) {
 	db.EXPECT().MarkFileLoaded(mock.Anything, second).Return(nil).Once()
 	db.EXPECT().DeleteFileJob(mock.Anything, second).Return(nil).Once()
 
-	cfg := Config{MaxFiles: 3, MaxFileBytes: 10}
+	cfg := Config{MaxFiles: 4, MaxFileBytes: 10}
 	out, err := New(db, disk, cfg).UploadFiles(t.Context(), Input{Files: []Part{
 		{Name: "first.txt", Size: 1, Content: strings.NewReader("a")},
 		{Name: "large.txt", Size: 11, Content: strings.NewReader("12345678901")},
+		{Name: "blank.txt", Content: strings.NewReader("")},
 		{Name: " second.txt ", Size: 2, Content: strings.NewReader("ok")},
 	}})
 	require.NoError(t, err)
-	require.Len(t, out.Files, 3)
+	require.Len(t, out.Files, 4)
 	require.ErrorIs(t, out.Files[0].Err, diskErr)
 	require.ErrorIs(t, out.Files[1].Err, errs.TooLarge)
-	require.NoError(t, out.Files[2].Err)
-	require.Equal(t, domain.FileLoaded, out.Files[2].State)
-	require.Equal(t, "second.txt", out.Files[2].Name)
+	require.ErrorIs(t, out.Files[2].Err, errs.InvalidInput)
+	require.NoError(t, out.Files[3].Err)
+	require.Equal(t, domain.FileLoaded, out.Files[3].State)
+	require.Equal(t, "second.txt", out.Files[3].Name)
 }

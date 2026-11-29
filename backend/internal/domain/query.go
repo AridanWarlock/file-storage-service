@@ -22,7 +22,6 @@ type FileQuery struct {
 	Sort   FileSort   `validate:"oneof=uploadDate fileName fileSize"`
 	Order  core.Order `validate:"oneof=asc desc"`
 	Filter FileQueryFilter
-	Offset int64 `validate:"gte=0"`
 }
 
 type FileQueryFilter struct {

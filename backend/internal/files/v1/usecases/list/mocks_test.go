@@ -152,8 +152,8 @@ func (_m *MockPostgres) EXPECT() *MockPostgres_Expecter {
 }
 
 // ListFileMeta provides a mock function for the type MockPostgres
-func (_mock *MockPostgres) ListFileMeta(ctx context.Context, query domain.FileQuery, limit core.PageLimit) ([]domain.FileMeta, int64, error) {
-	ret := _mock.Called(ctx, query, limit)
+func (_mock *MockPostgres) ListFileMeta(ctx context.Context, query domain.FileQuery, page core.Page) ([]domain.FileMeta, int64, error) {
+	ret := _mock.Called(ctx, query, page)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListFileMeta")
@@ -162,23 +162,23 @@ func (_mock *MockPostgres) ListFileMeta(ctx context.Context, query domain.FileQu
 	var r0 []domain.FileMeta
 	var r1 int64
 	var r2 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileQuery, core.PageLimit) ([]domain.FileMeta, int64, error)); ok {
-		return returnFunc(ctx, query, limit)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileQuery, core.Page) ([]domain.FileMeta, int64, error)); ok {
+		return returnFunc(ctx, query, page)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileQuery, core.PageLimit) []domain.FileMeta); ok {
-		r0 = returnFunc(ctx, query, limit)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, domain.FileQuery, core.Page) []domain.FileMeta); ok {
+		r0 = returnFunc(ctx, query, page)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).([]domain.FileMeta)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.FileQuery, core.PageLimit) int64); ok {
-		r1 = returnFunc(ctx, query, limit)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, domain.FileQuery, core.Page) int64); ok {
+		r1 = returnFunc(ctx, query, page)
 	} else {
 		r1 = ret.Get(1).(int64)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, domain.FileQuery, core.PageLimit) error); ok {
-		r2 = returnFunc(ctx, query, limit)
+	if returnFunc, ok := ret.Get(2).(func(context.Context, domain.FileQuery, core.Page) error); ok {
+		r2 = returnFunc(ctx, query, page)
 	} else {
 		r2 = ret.Error(2)
 	}
@@ -193,12 +193,12 @@ type MockPostgres_ListFileMeta_Call struct {
 // ListFileMeta is a helper method to define mock.On call
 //   - ctx context.Context
 //   - query domain.FileQuery
-//   - limit core.PageLimit
-func (_e *MockPostgres_Expecter) ListFileMeta(ctx any, query any, limit any) *MockPostgres_ListFileMeta_Call {
-	return &MockPostgres_ListFileMeta_Call{Call: _e.mock.On("ListFileMeta", ctx, query, limit)}
+//   - page core.Page
+func (_e *MockPostgres_Expecter) ListFileMeta(ctx any, query any, page any) *MockPostgres_ListFileMeta_Call {
+	return &MockPostgres_ListFileMeta_Call{Call: _e.mock.On("ListFileMeta", ctx, query, page)}
 }
 
-func (_c *MockPostgres_ListFileMeta_Call) Run(run func(ctx context.Context, query domain.FileQuery, limit core.PageLimit)) *MockPostgres_ListFileMeta_Call {
+func (_c *MockPostgres_ListFileMeta_Call) Run(run func(ctx context.Context, query domain.FileQuery, page core.Page)) *MockPostgres_ListFileMeta_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -208,9 +208,9 @@ func (_c *MockPostgres_ListFileMeta_Call) Run(run func(ctx context.Context, quer
 		if args[1] != nil {
 			arg1 = args[1].(domain.FileQuery)
 		}
-		var arg2 core.PageLimit
+		var arg2 core.Page
 		if args[2] != nil {
-			arg2 = args[2].(core.PageLimit)
+			arg2 = args[2].(core.Page)
 		}
 		run(
 			arg0,
@@ -226,7 +226,7 @@ func (_c *MockPostgres_ListFileMeta_Call) Return(fileMetas []domain.FileMeta, n 
 	return _c
 }
 
-func (_c *MockPostgres_ListFileMeta_Call) RunAndReturn(run func(ctx context.Context, query domain.FileQuery, limit core.PageLimit) ([]domain.FileMeta, int64, error)) *MockPostgres_ListFileMeta_Call {
+func (_c *MockPostgres_ListFileMeta_Call) RunAndReturn(run func(ctx context.Context, query domain.FileQuery, page core.Page) ([]domain.FileMeta, int64, error)) *MockPostgres_ListFileMeta_Call {
 	_c.Call.Return(run)
 	return _c
 }

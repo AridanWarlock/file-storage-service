@@ -111,7 +111,7 @@ func queryInput(raw string) (Input, error) {
 	}
 	in := Input{Query: domain.FileQuery{Sort: sort, Order: order, Filter: filter}}
 	if offset != nil {
-		in.Query.Offset = int64(*offset)
+		in.Offset = core.PageOffset(*offset)
 	}
 	if limit != nil {
 		pageLimit := core.PageLimit(*limit)

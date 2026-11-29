@@ -8,7 +8,6 @@ import (
 	"github.com/google/uuid"
 
 	"filestorage/internal/domain"
-	"filestorage/pkg/errs"
 	"filestorage/pkg/postgres/tx"
 )
 
@@ -34,7 +33,7 @@ func (u *usecase) DeleteFiles(ctx context.Context, in Input) error {
 			return err
 		}
 		if len(ids) == 0 {
-			return errs.NotFound
+			return nil
 		}
 		now := time.Now()
 		jobs := make([]domain.FileJob, len(ids))

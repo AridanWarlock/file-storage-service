@@ -24,9 +24,22 @@ func (l PageLimit) Validate() error {
 	return nil
 }
 
-func OrderBy(column string, order Order) string {
-	if order == Desc {
-		return column + " DESC"
-	}
-	return column + " ASC"
+type PageOffset int64
+
+type Page struct {
+	limit  PageLimit
+	offset PageOffset
 }
+
+func NewPage(limit PageLimit, offset PageOffset) (Page, error) {
+	if err := limit.Validate(); err != nil {
+		return Page{}, err
+	}
+	if offset < 0 {
+		return Page{}, fmt.Errorf("%w: offset must be nonnegative", errs.InvalidInput)
+	}
+	return Page{limit: limit, offset: offset}, nil
+}
+
+func (p Page) Limit() PageLimit   { return p.limit }
+func (p Page) Offset() PageOffset { return p.offset }

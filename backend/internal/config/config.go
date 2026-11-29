@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/caarlos0/env/v11"
 
@@ -11,6 +12,7 @@ import (
 	"filestorage/pkg/filestorage"
 	"filestorage/pkg/httpsrv"
 	"filestorage/pkg/logger"
+	"filestorage/pkg/secret"
 	"filestorage/pkg/telemetry"
 )
 
@@ -24,7 +26,7 @@ type Config struct {
 }
 
 func MustLoad() Config {
-	cfg, err := env.ParseAs[Config]()
+	cfg, err := parse(env.ToMap(os.Environ()))
 	if err != nil {
 		panic(fmt.Errorf("load configuration from environment: %w", err))
 	}
@@ -32,6 +34,11 @@ func MustLoad() Config {
 		panic(fmt.Errorf("validate configuration: %w", err))
 	}
 	return cfg
+}
+
+func parse(environment map[string]string) (Config, error) {
+	secret.PrepareEnv(environment, "POSTGRES_PASSWORD")
+	return env.ParseAsWithOptions[Config](env.Options{Environment: environment})
 }
 
 func (c Config) Validate() error {

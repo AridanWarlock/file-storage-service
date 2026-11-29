@@ -7,10 +7,11 @@ GCI_VERSION := v0.14.0
 GOLANGCI_LINT_VERSION := v2.15.0
 MOCKERY_VERSION := v3.9.2
 GOOSE_VERSION := v3.30.2
+SQLC_VERSION := v1.31.1
 GOOSE_TAGS := no_clickhouse no_mssql no_mysql no_sqlite3 no_vertica no_ydb
 GCI_SECTIONS := -s standard -s default -s 'prefix($(MODULE))'
 
-.PHONY: tools fmt fmt-check lint test test-race check mocks migrate
+.PHONY: tools fmt fmt-check lint test test-race check mocks sqlc migrate
 
 tools:
 	@mkdir -p "$(BIN)"
@@ -18,6 +19,10 @@ tools:
 	cd backend && GOBIN="$(BIN)" go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 	cd backend && GOBIN="$(BIN)" go install github.com/vektra/mockery/v3@$(MOCKERY_VERSION)
 	cd backend && GOBIN="$(BIN)" go install -tags='$(GOOSE_TAGS)' github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
+	cd backend && GOBIN="$(BIN)" go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
+
+sqlc:
+	cd backend && "$(BIN)/sqlc" generate
 
 fmt:
 	@cd backend && gofmt -w cmd internal pkg && "$(BIN)/gci" write $(GCI_SECTIONS) cmd internal pkg

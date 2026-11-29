@@ -56,17 +56,18 @@ func (u *usecase) UploadFiles(ctx context.Context, in Input) (Output, error) {
 		if err := ctx.Err(); err != nil {
 			return Output{}, err
 		}
+		file.Name = strings.TrimSpace(file.Name)
+		if err := file.Validate(u.cfg); err != nil {
+			out.Files = append(out.Files, FileResult{Name: file.Name, Err: err})
+			continue
+		}
 		out.Files = append(out.Files, u.uploadFile(ctx, file))
 	}
 	return out, nil
 }
 
 func (u *usecase) uploadFile(ctx context.Context, part Part) FileResult {
-	result := FileResult{Name: strings.TrimSpace(part.Name)}
-	if err := part.Validate(u.cfg); err != nil {
-		result.Err = err
-		return result
-	}
+	result := FileResult{Name: part.Name}
 	reader := bufio.NewReader(part.Content)
 	file, err := prepareMeta(result.Name, part.Size, reader)
 	if err != nil {
@@ -93,8 +94,11 @@ func (u *usecase) uploadFile(ctx context.Context, part Part) FileResult {
 }
 
 func prepareMeta(name string, size int64, reader *bufio.Reader) (domain.FileMeta, error) {
-	header, err := reader.Peek(512)
-	if err != nil && !errors.Is(err, io.EOF) {
+	header, err := reader.Peek(int(min(size, 512)))
+	if errors.Is(err, io.EOF) {
+		return domain.FileMeta{}, fmt.Errorf("%w: file content is shorter than declared", errs.InvalidInput)
+	}
+	if err != nil {
 		return domain.FileMeta{}, fmt.Errorf("read file header: %w", err)
 	}
 	return domain.NewFileMeta(domain.FileMetaInput{
@@ -109,7 +113,9 @@ func prepareMeta(name string, size int64, reader *bufio.Reader) (domain.FileMeta
 
 func (u *usecase) reserve(ctx context.Context, file domain.FileMeta) (domain.FileMeta, error) {
 	job := domain.NewFileJob(domain.FileJobInput{
-		StorageID: file.StoredName(), Operation: domain.FileRecoverUpload, AvailableAt: file.UploadedAt().Add(recoveryDelay),
+		StorageID:   file.StoredName(),
+		Operation:   domain.FileRecoverUpload,
+		AvailableAt: file.UploadedAt().Add(recoveryDelay),
 	})
 	var saved domain.FileMeta
 	err := u.postgres.InTransaction(ctx, func(ctx context.Context) error {

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
+	"filestorage/internal/adapter/postgres/queries"
 	"filestorage/internal/domain"
 	"filestorage/pkg/core"
 	"filestorage/pkg/errs"
@@ -100,18 +101,13 @@ func TestFileStatesAndOffsetPagination(t *testing.T) {
 				Sort: sort, Order: order,
 				Filter: domain.FileQueryFilter{NameContains: "REPORT", MIMEType: "text/plain"},
 			}
-			page, total, err := repo.ListFileMeta(ctx, q, 1)
-			require.NoError(t, err)
+			page, total := testPage(t, repo, q, 0)
 			require.Len(t, page, 1)
 			require.EqualValues(t, 2, total)
-			q.Offset = 1
-			next, total, err := repo.ListFileMeta(ctx, q, 1)
-			require.NoError(t, err)
+			next, total := testPage(t, repo, q, 1)
 			require.Len(t, next, 1)
 			require.EqualValues(t, 2, total)
-			q.Offset = 100
-			last, total, err := repo.ListFileMeta(ctx, q, 1)
-			require.NoError(t, err)
+			last, total := testPage(t, repo, q, 100)
 			require.Empty(t, last)
 			require.EqualValues(t, 2, total)
 			require.ElementsMatch(t, []int64{first.ID(), second.ID()}, []int64{page[0].ID(), next[0].ID()})
@@ -123,7 +119,8 @@ func TestFileStatesAndOffsetPagination(t *testing.T) {
 		}
 	}
 
-	require.NoError(t, repo.pool.Execx(ctx, "ALTER TABLE file_jobs ADD CHECK (operation <> 'delete')"))
+	_, err = repo.pool.Executor(ctx).Exec(ctx, "ALTER TABLE file_jobs ADD CHECK (operation <> 'delete')")
+	require.NoError(t, err)
 	err = repo.InTransaction(ctx, func(ctx context.Context) error {
 		ids, err := repo.MarkFilesToDelete(ctx, []int64{first.ID(), second.ID()})
 		if err != nil {
@@ -165,7 +162,8 @@ func TestJobLeaseAndParallelClaims(t *testing.T) {
 	require.Len(t, a.jobs, 1)
 	require.Len(t, b.jobs, 1)
 	require.ElementsMatch(t, ids, []uuid.UUID{a.jobs[0].StorageID(), b.jobs[0].StorageID()})
-	require.NoError(t, repo.pool.Execx(ctx, "UPDATE file_jobs SET available_at = now()"))
+	_, err := repo.pool.Executor(ctx).Exec(ctx, "UPDATE file_jobs SET available_at = now()")
+	require.NoError(t, err)
 	reclaimed, err := repo.ClaimFileJobs(ctx, 2)
 	require.NoError(t, err)
 	require.Len(t, reclaimed, 2)
@@ -178,15 +176,22 @@ func TestJobLeaseAndParallelClaims(t *testing.T) {
 	}))
 }
 
-func TestFileRowReportsInvalidPersistedFile(t *testing.T) {
+func TestFileRowPanicsOnInvalidPersistedFile(t *testing.T) {
 	t.Parallel()
-	row := fileMetaRow{
-		ID: 1, OriginalName: "document.pdf", StoredName: uuid.New(),
-		Size: 1, MIMEType: "invalid", UploadedAt: time.Now(), State: domain.FileLoaded,
+	row := queries.FileMeta{
+		ID: 1, OriginalFileName: "document.pdf", StoredFileName: uuid.New(),
+		FileSize: 1, MIMEType: "invalid", UploadDate: time.Now(), State: string(domain.FileLoaded),
 	}
-	_, err := row.toDomain()
-	require.ErrorContains(t, err, "invalid persisted file metadata")
-	require.NotErrorIs(t, err, errs.InvalidInput)
+	require.Panics(t, func() { toFileMeta(row) })
+}
+
+func testPage(t *testing.T, repo *Repository, q domain.FileQuery, offset core.PageOffset) ([]domain.FileMeta, int64) {
+	t.Helper()
+	page, err := core.NewPage(1, offset)
+	require.NoError(t, err)
+	files, total, err := repo.ListFileMeta(t.Context(), q, page)
+	require.NoError(t, err)
+	return files, total
 }
 
 func insertFileMeta(t *testing.T, repo *Repository, input domain.FileMetaInput) domain.FileMeta {

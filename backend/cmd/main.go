@@ -22,6 +22,7 @@ import (
 	"filestorage/pkg/httpmw"
 	"filestorage/pkg/httpout"
 	"filestorage/pkg/httpsrv"
+	"filestorage/pkg/lifecycle"
 	"filestorage/pkg/logger"
 	"filestorage/pkg/telemetry"
 )
@@ -69,7 +70,12 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 	}()
 
 	respond := httpout.NewResponder(log)
-	middleware := httpmw.Chain(httpmw.Trace(traces), httpmw.RequestID(), httpmw.AccessLog(log), httpmw.Recover(log, respond))
+	middleware := httpmw.Chain(
+		httpmw.Trace(traces),
+		httpmw.RequestID(),
+		httpmw.AccessLog(log),
+		httpmw.Recover(log, respond),
+	)
 	server := httpsrv.NewServer(cfg.HTTP, middleware, log)
 	if err := server.RegisterRoutes(
 		list.Route(list.New(repository), respond),
@@ -82,14 +88,6 @@ func run(cfg config.Config, log logger.Logger) (err error) {
 
 	recoverUpload := recoverupload.New(repository, storage)
 	removeContent := removecontent.New(repository, storage)
-	waitWorker := jobs.NewWorker(repository, recoverUpload, removeContent, log).Start(ctx)
-	defer func() {
-		cancel()
-		waitWorker()
-	}()
-
-	if err := server.Run(ctx); err != nil {
-		return fmt.Errorf("serve HTTP: %w", err)
-	}
-	return nil
+	worker := jobs.NewWorker(repository, recoverUpload, removeContent, log)
+	return lifecycle.Run(ctx, server.Run, worker.Run)
 }

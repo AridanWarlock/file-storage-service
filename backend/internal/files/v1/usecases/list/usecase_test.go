@@ -15,7 +15,9 @@ func TestListFilesAppliesDefaultLimit(t *testing.T) {
 	t.Parallel()
 	db := NewMockPostgres(t)
 	query := domain.FileQuery{Sort: domain.FileSortName, Order: core.Asc, Filter: domain.FileQueryFilter{NameContains: "report"}}
-	db.EXPECT().ListFileMeta(mock.Anything, query, defaultLimit).Return(nil, 42, nil).Once()
+	page, err := core.NewPage(defaultLimit, 0)
+	require.NoError(t, err)
+	db.EXPECT().ListFileMeta(mock.Anything, query, page).Return(nil, 42, nil).Once()
 	out, err := New(db).ListFiles(t.Context(), Input{Query: query})
 	require.NoError(t, err)
 	require.EqualValues(t, 42, out.Total)

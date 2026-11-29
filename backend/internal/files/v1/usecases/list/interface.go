@@ -5,22 +5,14 @@ import (
 
 	"filestorage/internal/domain"
 	"filestorage/pkg/core"
-	"filestorage/pkg/validate"
 )
 
 const defaultLimit core.PageLimit = 50
 
 type Input struct {
-	Query domain.FileQuery
-	Limit *core.PageLimit
-}
-
-func (in Input) Validate() error {
-	var limitErr error
-	if in.Limit != nil {
-		limitErr = in.Limit.Validate()
-	}
-	return validate.Check(in.Query.Validate(), limitErr)
+	Query  domain.FileQuery
+	Limit  *core.PageLimit
+	Offset core.PageOffset
 }
 
 type Output struct {

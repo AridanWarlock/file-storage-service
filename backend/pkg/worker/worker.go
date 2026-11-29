@@ -22,25 +22,16 @@ func New(task Task, delay time.Duration, log logger.Logger) *Worker {
 	return &Worker{task: task, delay: delay, log: log}
 }
 
-func (w *Worker) Start(ctx context.Context) func() {
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		w.run(ctx)
-	}()
-	return func() { <-done }
-}
-
-func (w *Worker) run(ctx context.Context) {
+func (w *Worker) Run(ctx context.Context) error {
 	timer := time.NewTimer(0)
 	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-timer.C:
 			if ctx.Err() != nil {
-				return
+				return nil
 			}
 			if err := w.task.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 				w.log.Error().Err(err).Msg("process file jobs")

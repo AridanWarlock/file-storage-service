@@ -2,7 +2,6 @@ package upload
 
 import (
 	"context"
-	"fmt"
 	"io"
 
 	"filestorage/internal/domain"
@@ -11,22 +10,21 @@ import (
 )
 
 type Part struct {
-	Name    string
-	Size    int64     `validate:"gte=0"`
+	Name    string    `validate:"required"`
+	Size    int64     `validate:"gt=0"`
 	Content io.Reader `validate:"required"`
 	Err     error
 }
 
-type Input struct{ Files []Part }
+type Input struct {
+	Files []Part `validate:"required,min=1"`
+}
 
 func (in Input) Validate(cfg Config) error {
-	if len(in.Files) == 0 {
-		return fmt.Errorf("%w: at least one file is required", errs.InvalidInput)
-	}
 	if len(in.Files) > cfg.MaxFiles {
 		return errs.TooLarge
 	}
-	return nil
+	return validate.CheckStruct(in)
 }
 
 func (p Part) Validate(cfg Config) error {
@@ -40,8 +38,8 @@ func (p Part) Validate(cfg Config) error {
 }
 
 type FileResult struct {
-	Name  string
 	ID    int64
+	Name  string
 	State domain.FileState
 	Err   error
 }

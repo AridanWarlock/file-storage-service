@@ -24,11 +24,10 @@ func TestParentCancellationStopsActiveTask(t *testing.T) {
 		close(finished)
 		return ctx.Err()
 	})
-	wait := New(task, time.Second, logger.NewWriter(io.Discard)).Start(ctx)
-	defer func() {
-		cancel()
-		wait()
-	}()
+	worker := New(task, time.Second, logger.NewWriter(io.Discard))
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(ctx) }()
+	defer cancel()
 	select {
 	case <-started:
 	case <-time.After(time.Second):
@@ -39,5 +38,13 @@ func TestParentCancellationStopsActiveTask(t *testing.T) {
 	case <-finished:
 	case <-time.After(time.Second):
 		t.Fatal("parent cancellation did not reach task")
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("worker continued after cancellation")
 	}
 }

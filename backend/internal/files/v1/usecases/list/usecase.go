@@ -9,7 +9,7 @@ import (
 )
 
 type Postgres interface {
-	ListFileMeta(ctx context.Context, query domain.FileQuery, limit core.PageLimit) ([]domain.FileMeta, int64, error)
+	ListFileMeta(ctx context.Context, query domain.FileQuery, page core.Page) ([]domain.FileMeta, int64, error)
 }
 
 type usecase struct {
@@ -19,14 +19,18 @@ type usecase struct {
 func New(postgres Postgres) Usecase { return &usecase{postgres: postgres} }
 
 func (u *usecase) ListFiles(ctx context.Context, in Input) (Output, error) {
-	if err := in.Validate(); err != nil {
+	if err := in.Query.Validate(); err != nil {
 		return Output{}, err
 	}
 	limit := defaultLimit
 	if in.Limit != nil {
 		limit = *in.Limit
 	}
-	files, total, err := u.postgres.ListFileMeta(ctx, in.Query, limit)
+	page, err := core.NewPage(limit, in.Offset)
+	if err != nil {
+		return Output{}, err
+	}
+	files, total, err := u.postgres.ListFileMeta(ctx, in.Query, page)
 	if err != nil {
 		return Output{}, fmt.Errorf("list files: %w", err)
 	}

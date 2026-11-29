@@ -14,7 +14,7 @@ import (
 
 type transactionKey struct{ client *Client }
 
-func (c *Client) executor(ctx context.Context) executor {
+func (c *Client) Executor(ctx context.Context) Executor {
 	if tx, ok := ctx.Value(transactionKey{client: c}).(pgx.Tx); ok {
 		return tx
 	}
@@ -37,7 +37,7 @@ func (c *Client) inTransaction(ctx context.Context, opts pgx.TxOptions, fn func(
 	if _, ok := ctx.Value(key).(pgx.Tx); ok {
 		panic("nested PostgreSQL transaction")
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	ctx, cancel := c.QueryContext(ctx)
 	defer cancel()
 
 	tx, err := c.pool.BeginTx(ctx, opts)

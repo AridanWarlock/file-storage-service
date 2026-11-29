@@ -5,25 +5,28 @@ import (
 
 	"github.com/google/uuid"
 
+	"filestorage/internal/adapter/postgres/queries"
 	"filestorage/internal/domain"
 )
 
-type fileJobRow struct {
-	StorageID   uuid.UUID            `db:"storage_id"`
-	Operation   domain.FileOperation `db:"operation"`
-	AvailableAt time.Time            `db:"available_at"`
-	Token       *uuid.UUID           `db:"token"`
-}
-
-func (r *fileJobRow) fromDomain(job domain.FileJob) {
-	r.StorageID = job.StorageID()
-	r.Operation = job.Operation()
-	r.AvailableAt = job.AvailableAt()
-	r.Token = job.LeaseToken()
-}
-
-func (r fileJobRow) toDomain() domain.FileJob {
+func toFileJob(row queries.FileJob) domain.FileJob {
 	return domain.RestoreFileJob(domain.FileJobInput{
-		StorageID: r.StorageID, Operation: r.Operation, AvailableAt: r.AvailableAt,
-	}, r.Token)
+		StorageID:   row.StorageID,
+		Operation:   domain.FileOperation(row.Operation),
+		AvailableAt: row.AvailableAt,
+	}, row.Token)
+}
+
+func enqueueFileJobsParams(jobs []domain.FileJob) queries.EnqueueFileJobsParams {
+	params := queries.EnqueueFileJobsParams{
+		StorageIDs:     make([]uuid.UUID, len(jobs)),
+		Operations:     make([]string, len(jobs)),
+		AvailableTimes: make([]time.Time, len(jobs)),
+	}
+	for i, job := range jobs {
+		params.StorageIDs[i] = job.StorageID()
+		params.Operations[i] = string(job.Operation())
+		params.AvailableTimes[i] = job.AvailableAt()
+	}
+	return params
 }

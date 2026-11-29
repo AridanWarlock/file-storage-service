@@ -32,14 +32,14 @@ func TestDeleteFilesMarksAndEnqueuesInsideTransaction(t *testing.T) {
 	require.NoError(t, New(db).DeleteFiles(t.Context(), Input{IDs: ids}))
 }
 
-func TestDeleteFilesReportsMissingBatch(t *testing.T) {
+func TestDeleteFilesSucceedsWhenAlreadyAbsent(t *testing.T) {
 	t.Parallel()
 	db := NewMockPostgres(t)
 	ids := []int64{1, 2}
 	db.EXPECT().InTransaction(mock.Anything, mock.Anything).
 		RunAndReturn(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Once()
 	db.EXPECT().MarkFilesToDelete(mock.Anything, ids).Return(nil, nil).Once()
-	require.ErrorIs(t, New(db).DeleteFiles(t.Context(), Input{IDs: ids}), errs.NotFound)
+	require.NoError(t, New(db).DeleteFiles(t.Context(), Input{IDs: ids}))
 }
 
 func TestDeleteFilesRejectsInvalidIDsBeforeStorage(t *testing.T) {

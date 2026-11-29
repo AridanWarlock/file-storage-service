@@ -5,7 +5,6 @@ go 1.27.3
 require (
 	github.com/caarlos0/env/v11 v11.4.0
 	github.com/exaring/otelpgx v0.13.0
-	github.com/georgysavva/scany/v2 v2.1.4
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.10.0

@@ -30,6 +30,9 @@ func New(postgres Postgres, storage Storage) Usecase {
 }
 
 func (u *usecase) RemoveContent(ctx context.Context, in Input) error {
+	if err := in.Validate(); err != nil {
+		return err
+	}
 	return u.postgres.InTransaction(ctx, func(ctx context.Context) error {
 		owned, err := u.postgres.LockFileJob(ctx, in.StorageID, &in.LeaseToken)
 		if err != nil || !owned {

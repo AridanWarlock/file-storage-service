@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"filestorage/internal/adapter/postgres/queries"
 	"filestorage/internal/domain"
 	"filestorage/pkg/core"
-	"filestorage/pkg/errs"
+	"filestorage/pkg/postgres/poolx"
 	"filestorage/pkg/sliceutils"
 )
 
@@ -18,63 +20,58 @@ import (
 const fileJobLease = 30 * time.Second
 
 func (r *Repository) EnqueueFileJobs(ctx context.Context, jobs []domain.FileJob) error {
-	const sql = `INSERT INTO file_jobs (storage_id, operation, available_at)
-		SELECT * FROM unnest($1::uuid[], $2::text[], $3::timestamptz[])`
-	ids := make([]uuid.UUID, len(jobs))
-	operations := make([]string, len(jobs))
-	times := make([]time.Time, len(jobs))
-	for i, job := range jobs {
-		var row fileJobRow
-		row.fromDomain(job)
-		ids[i], operations[i], times[i] = row.StorageID, string(row.Operation), row.AvailableAt
-	}
-	if err := r.pool.Execx(ctx, sql, ids, operations, times); err != nil {
-		return fmt.Errorf("enqueue file jobs: %w", err)
+	ctx, cancel := r.pool.QueryContext(ctx)
+	defer cancel()
+	if err := r.queries(ctx).EnqueueFileJobs(ctx, enqueueFileJobsParams(jobs)); err != nil {
+		return fmt.Errorf("enqueue file jobs: %w", poolx.Translate(err))
 	}
 	return nil
 }
 
 func (r *Repository) ExpediteUpload(ctx context.Context, id uuid.UUID) error {
-	const sql = `UPDATE file_jobs SET available_at = now() WHERE storage_id = $1 AND operation = $2 AND token IS NULL`
-	if err := r.pool.Execx(ctx, sql, id, domain.FileRecoverUpload); err != nil {
-		return fmt.Errorf("schedule upload recovery: %w", err)
+	ctx, cancel := r.pool.QueryContext(ctx)
+	defer cancel()
+	if err := r.queries(ctx).ExpediteUpload(ctx, queries.ExpediteUploadParams{
+		StorageID: id,
+		Operation: string(domain.FileRecoverUpload),
+	}); err != nil {
+		return fmt.Errorf("schedule upload recovery: %w", poolx.Translate(err))
 	}
 	return nil
 }
 
 func (r *Repository) ClaimFileJobs(ctx context.Context, limit core.PageLimit) ([]domain.FileJob, error) {
-	const sql = `WITH next AS (
-		SELECT storage_id FROM file_jobs WHERE available_at <= now()
-		ORDER BY available_at, storage_id LIMIT $1 FOR UPDATE SKIP LOCKED
-	)
-	UPDATE file_jobs AS j SET available_at = now() + ($2 * interval '1 second'), token = $3
-	FROM next WHERE j.storage_id = next.storage_id
-	RETURNING j.storage_id, j.operation, j.available_at, j.token`
-	var rows []fileJobRow
-	if err := r.pool.Selectx(ctx, &rows, sql, int64(limit), fileJobLease.Seconds(), uuid.New()); err != nil {
-		return nil, fmt.Errorf("claim file jobs: %w", err)
+	ctx, cancel := r.pool.QueryContext(ctx)
+	defer cancel()
+	rows, err := r.queries(ctx).ClaimFileJobs(ctx, queries.ClaimFileJobsParams{
+		BatchSize:    int64(limit),
+		LeaseSeconds: fileJobLease.Seconds(),
+		Token:        uuid.New(),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("claim file jobs: %w", poolx.Translate(err))
 	}
-	return sliceutils.Map(rows, fileJobRow.toDomain), nil
+	return sliceutils.Map(rows, toFileJob), nil
 }
 
 func (r *Repository) LockFileJob(ctx context.Context, id uuid.UUID, token *uuid.UUID) (bool, error) {
-	// Match the lease token before changing storage or acknowledging work.
-	const sql = `SELECT storage_id FROM file_jobs WHERE storage_id = $1 AND token IS NOT DISTINCT FROM $2 FOR UPDATE`
-	var storedID uuid.UUID
-	err := r.pool.Getx(ctx, &storedID, sql, id, token)
-	if errors.Is(err, errs.NotFound) {
+	ctx, cancel := r.pool.QueryContext(ctx)
+	defer cancel()
+	_, err := r.queries(ctx).LockFileJob(ctx, queries.LockFileJobParams{StorageID: id, Token: token})
+	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("lock file job: %w", err)
+		return false, fmt.Errorf("lock file job: %w", poolx.Translate(err))
 	}
 	return true, nil
 }
 
 func (r *Repository) DeleteFileJob(ctx context.Context, id uuid.UUID) error {
-	const sql = `DELETE FROM file_jobs WHERE storage_id = $1`
-	if err := r.pool.Execx(ctx, sql, id); err != nil {
-		return fmt.Errorf("delete file job: %w", err)
+	ctx, cancel := r.pool.QueryContext(ctx)
+	defer cancel()
+	if err := r.queries(ctx).DeleteFileJob(ctx, id); err != nil {
+		return fmt.Errorf("delete file job: %w", poolx.Translate(err))
 	}
 	return nil
 }

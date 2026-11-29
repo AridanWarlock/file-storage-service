@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/exaring/otelpgx"
-	"github.com/georgysavva/scany/v2/pgxscan"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -24,9 +23,10 @@ type Config struct {
 	TracerProvider   trace.TracerProvider
 }
 
-type executor interface {
+type Executor interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 type Client struct {
@@ -66,31 +66,11 @@ func newClient(ctx context.Context, pool *pgxpool.Pool, timeout time.Duration) (
 	return &Client{pool: pool, timeout: timeout}, nil
 }
 
-func (c *Client) Getx(ctx context.Context, dst any, sql string, args ...any) error {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	return translate(pgxscan.Get(ctx, c.executor(ctx), dst, sql, args...))
+func (c *Client) QueryContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, c.timeout)
 }
 
-func (c *Client) Selectx(ctx context.Context, dst any, sql string, args ...any) error {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	return translate(pgxscan.Select(ctx, c.executor(ctx), dst, sql, args...))
-}
-
-func (c *Client) Execx(ctx context.Context, sql string, args ...any) error {
-	_, err := c.ExecRows(ctx, sql, args...)
-	return err
-}
-
-func (c *Client) ExecRows(ctx context.Context, sql string, args ...any) (int64, error) {
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	tag, err := c.executor(ctx).Exec(ctx, sql, args...)
-	return tag.RowsAffected(), translate(err)
-}
-
-func translate(err error) error {
+func Translate(err error) error {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return fmt.Errorf("%w: %w", errs.NotFound, err)
 	}

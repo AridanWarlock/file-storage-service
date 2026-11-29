@@ -6,6 +6,7 @@ import (
 
 	"go.opentelemetry.io/otel/trace"
 
+	"filestorage/internal/adapter/postgres/queries"
 	"filestorage/pkg/postgres/poolx"
 )
 
@@ -17,11 +18,7 @@ func New(ctx context.Context, cfg Config, tracer trace.TracerProvider) (*Reposit
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	dsn, err := cfg.ConnectionString()
-	if err != nil {
-		return nil, err
-	}
-	pool, err := poolx.New(ctx, poolx.Config{ConnectionString: dsn, Timeout: cfg.Timeout, TracerProvider: tracer})
+	pool, err := poolx.New(ctx, poolx.Config{ConnectionString: cfg.ConnectionString(), Timeout: cfg.Timeout, TracerProvider: tracer})
 	if err != nil {
 		return nil, fmt.Errorf("open PostgreSQL repository: %w", err)
 	}
@@ -33,3 +30,7 @@ func (r *Repository) InTransaction(ctx context.Context, fn func(ctx context.Cont
 }
 
 func (r *Repository) Close() { r.pool.Close() }
+
+func (r *Repository) queries(ctx context.Context) *queries.Queries {
+	return queries.New(r.pool.Executor(ctx))
+}
