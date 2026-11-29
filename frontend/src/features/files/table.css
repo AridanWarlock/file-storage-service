@@ -7,18 +7,26 @@
 .actions, .search, .page-size, .page-jump label, .pagination-controls {
   display: flex; align-items: center; gap: .4rem; margin: 0;
 }
-.search { flex: 1 1 12rem; max-width: 23rem; margin-left: auto; }
+.search { flex: 1 1 12rem; max-width: 23rem; margin-left: auto; gap: 0; }
+.search-field { position: relative; min-width: 0; }
 .toolbar .search input[type="search"] {
-  flex: 1; min-width: 0; min-height: 0; box-sizing: border-box;
-  background-image: none; padding-block: 0; padding-inline: var(--pico-form-element-spacing-horizontal);
+  width: 100%; min-height: 0; box-sizing: border-box;
+  background-image: none; padding-block: 0; padding-inline: var(--pico-form-element-spacing-horizontal) 2.4rem;
+  border-radius: 5rem 0 0 5rem;
 }
-.search .icon-button { box-sizing: border-box; }
+.search button[type="submit"] { flex: 0 0 var(--control-height); box-sizing: border-box; }
+.toolbar .search .reset-search {
+  position: absolute; z-index: 3; inset-inline-end: .25rem; top: 50%; translate: 0 -50%;
+  width: 1.75rem; height: 1.75rem; min-width: 0; min-height: 0; margin: 0;
+  border: 0; border-radius: 50%; background: transparent;
+}
+.toolbar .search .reset-search:hover { background: #edf3ff; }
+.search .reset-search:focus-visible { outline: 2px solid var(--accent); }
 .search input::-webkit-search-cancel-button { display: none; }
 .toolbar :is(input, button), .page-strip :is(input, select, button) {
   height: var(--control-height); margin: 0; line-height: 1.2;
 }
 .actions button { display: inline-flex; gap: .35rem; align-items: center; white-space: nowrap; width: auto; }
-.reset-search[data-empty="true"] { visibility: hidden; }
 .download-all { padding-inline: .55rem; }
 .pagination-controls { flex-wrap: wrap; max-width: 100%; gap: .55rem; }
 .pagination { display: flex; align-items: center; gap: .25rem; }

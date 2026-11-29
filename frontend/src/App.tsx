@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, FolderOpen, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { FileTable } from './features/files/FileTable'
 import { Pagination } from './features/files/Pagination'
@@ -16,6 +16,7 @@ export function App({ api }: { api: FilesGateway }) {
   const [initialQuery] = useState(readFileQuery)
   const files = useFiles(api.list, initialQuery, showError)
   const [search, setSearch] = useState(initialQuery.name)
+  const searchInput = useRef<HTMLInputElement>(null)
   const [action, setAction] = useState<'upload' | 'delete' | null>(null)
   const [startingDownloads, setStartingDownloads] = useState(false)
   const dismiss = useCallback(() => setNotice(null), [])
@@ -65,14 +66,20 @@ export function App({ api }: { api: FilesGateway }) {
         <div className="toolbar">
           <h2 id="files-title">Файлы <small className="count">{files.page.total}</small></h2>
           <form className="search" role="search" onSubmit={(event) => { event.preventDefault(); files.find(search) }}>
-            <input type="search" aria-label="Поиск по имени файла" placeholder="Поиск по имени" value={search}
-              onChange={(event) => {
-                const value = event.target.value
-                setSearch(value)
-                if (!value.trim()) files.find('')
-              }} />
-            <button type="button" className="icon-button reset-search" data-empty={!search} aria-label="Сбросить поиск" disabled={busy || !search}
-              onClick={() => { setSearch(''); files.find('') }}><X size={15} /></button>
+            <div className="search-field">
+              <input ref={searchInput} type="search" aria-label="Поиск по имени файла" placeholder="Поиск по имени" value={search}
+                onChange={(event) => {
+                  const value = event.target.value
+                  setSearch(value)
+                  if (!value.trim()) files.find('')
+                }} />
+              {search && <button type="button" className="icon-button reset-search" aria-label="Сбросить поиск" disabled={busy}
+                onClick={() => {
+                  setSearch('')
+                  files.find('')
+                  searchInput.current?.focus()
+                }}><X size={15} /></button>}
+            </div>
             <button type="submit" className="icon-button" aria-label="Найти" disabled={busy}><Search size={17} /></button>
           </form>
           <div className="actions">
