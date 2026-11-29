@@ -1,14 +1,19 @@
 package upload
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -55,37 +60,84 @@ func TestUploadRouteRejectsWrongField(t *testing.T) {
 
 func TestUploadRouteRejectsEntireInvalidBatch(t *testing.T) {
 	t.Parallel()
-	for _, last := range []testFile{
-		{"empty.txt", ""},
-		{"..", "invalid"},
-		{"large.txt", "0123456789"},
+	for _, tc := range []struct {
+		name   string
+		files  []testFile
+		detail string
+	}{
+		{name: "empty file", files: []testFile{{"empty.txt", ""}}, detail: "Файл 2 (empty.txt) пуст."},
+		{name: "oversized file", files: []testFile{{"large.txt", strings.Repeat("a", 1025)}}, detail: "не более 1 КиБ"},
+		{name: "too many files", files: []testFile{{"two.txt", "two"}, {"three.txt", "three"}}, detail: "до 2 файлов"},
 	} {
-		t.Run(last.name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			cfg := Config{MaxFiles: 2, MaxFileBytes: 8, MaxBodyBytes: 1024}
-			req := multipartRequest(t, "files", testFile{"ok.txt", "ok"}, last)
+			cfg := Config{MaxFiles: 2, MaxFileBytes: 1 << 10, MaxBodyBytes: 4 << 10}
+			files := append([]testFile{{"ok.txt", "ok"}}, tc.files...)
+			req := multipartRequest(t, "files", files...)
 			recorder := httptest.NewRecorder()
 			log := logger.NewWriter(io.Discard)
-			usecase := New(NewMockPostgres(t), NewMockStorage(t), cfg)
 
-			Route(usecase, httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
+			Route(NewMockUsecase(t), httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
 
 			require.Equal(t, http.StatusBadRequest, recorder.Code)
-			require.JSONEq(t, `{"error":"invalid request"}`, recorder.Body.String())
+			require.Contains(t, recorder.Body.String(), `"error":"invalid request"`)
+			require.Contains(t, recorder.Body.String(), tc.detail)
 		})
 	}
 }
 
 func TestUploadRouteRejectsOversizedBody(t *testing.T) {
 	t.Parallel()
-	cfg := Config{MaxFiles: 2, MaxFileBytes: 8, MaxBodyBytes: 16}
+	cfg := Config{MaxFiles: 2, MaxFileBytes: 256 << 20, MaxBodyBytes: 1 << 30}
 	req := multipartRequest(t, "files", testFile{"ok.txt", "ok"})
+	req.ContentLength = cfg.MaxBodyBytes + 1
 	recorder := httptest.NewRecorder()
 	log := logger.NewWriter(io.Discard)
 
 	Route(NewMockUsecase(t), httpout.NewResponder(log), log, cfg).Handler.ServeHTTP(recorder, req)
 
 	require.Equal(t, http.StatusRequestEntityTooLarge, recorder.Code)
+	require.Contains(t, recorder.Body.String(), "не более 1 ГиБ")
+}
+
+func TestUploadStopsReadingOversizedRequest(t *testing.T) {
+	t.Parallel()
+	const limit = 1 << 10
+	part := "--test\r\nContent-Disposition: form-data; name=\"files\"; filename=\"test.txt\"\r\n\r\n"
+	chunk := part + strings.Repeat("a", limit+1-len(part))
+
+	for _, tc := range []struct {
+		name    string
+		payload string
+	}{
+		{name: "content length", payload: "Content-Length: 1025\r\n\r\n"},
+		{name: "chunked", payload: fmt.Sprintf("Transfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n", len(chunk), chunk)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			log := logger.NewWriter(io.Discard)
+			cfg := Config{MaxFiles: 2, MaxFileBytes: limit, MaxBodyBytes: limit}
+			route := Route(NewMockUsecase(t), httpout.NewResponder(log), log, cfg)
+			server := httptest.NewServer(route.Handler)
+			defer server.Close()
+
+			conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", server.Listener.Addr().String())
+			require.NoError(t, err)
+			defer func() { require.NoError(t, conn.Close()) }()
+			require.NoError(t, conn.SetDeadline(time.Now().Add(3*time.Second)))
+			_, err = io.WriteString(conn, "POST /api/v1/files HTTP/1.1\r\nHost: localhost\r\nContent-Type: multipart/form-data; boundary=test\r\n"+tc.payload)
+			require.NoError(t, err)
+
+			response, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			require.NoError(t, err)
+			defer func() { require.NoError(t, response.Body.Close()) }()
+			body, err := io.ReadAll(response.Body)
+			require.NoError(t, err)
+			require.Equal(t, http.StatusRequestEntityTooLarge, response.StatusCode)
+			require.True(t, response.Close)
+			require.Contains(t, string(body), "не более 1 КиБ")
+		})
+	}
 }
 
 type testFile struct {

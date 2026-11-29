@@ -84,6 +84,16 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  frontend:
+    build:
+      context: frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-5173}:8080"
+    depends_on:
+      app:
+        condition: service_started
+        restart: true
+
 secrets:
   postgres_password:
     file: ${POSTGRES_PASSWORD_FILE:-./secrets/postgres_password}

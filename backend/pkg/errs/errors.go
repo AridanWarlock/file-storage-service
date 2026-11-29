@@ -11,3 +11,12 @@ var (
 	Unavailable          = errors.New("service unavailable")
 	CommitUnknown        = errors.New("transaction commit outcome is unknown")
 )
+
+// RequestError carries a message that can be shown to the client.
+type RequestError struct {
+	Cause  error
+	Detail string
+}
+
+func (e *RequestError) Error() string { return e.Detail }
+func (e *RequestError) Unwrap() error { return e.Cause }
