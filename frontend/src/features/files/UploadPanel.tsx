@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, SubmitEvent } from 'react'
 import { Check, ChevronsDown, FilePlus, FileText, Upload, X } from 'lucide-react'
 import { errorMessage } from '../../shared/errorMessage'
@@ -42,6 +42,16 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<Notice | null>(null)
   const dismiss = useCallback(() => setError(null), [])
+
+  useEffect(() => {
+    function preventEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && uploading.current) event.preventDefault()
+    }
+
+    // Hiding the submit button can move focus outside the dialog during upload.
+    document.addEventListener('keydown', preventEscape, true)
+    return () => document.removeEventListener('keydown', preventEscape, true)
+  }, [])
 
   function reset() {
     setFiles([])
@@ -105,7 +115,6 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
         <Upload size={17} /> Загрузить файлы
       </button>
       <dialog ref={dialog} aria-labelledby="upload-title" onClose={reset}
-        onKeyDownCapture={(event) => { if (event.key === 'Escape' && uploading.current) event.preventDefault() }}
         onCancel={(event) => { if (uploading.current) event.preventDefault() }}>
         <article className="upload-dialog">
           <header>

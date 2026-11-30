@@ -63,4 +63,6 @@ npm test
 npm run build
 ```
 
+Для браузерных тестов выполните `npx playwright install chromium` и `npm run test:browser` из `frontend/`.
+
 Для локальной разработки с отдельным API запустите `API_TARGET=http://127.0.0.1:8080 npm run dev` из `frontend/`. Лимиты можно переопределить через `VITE_UPLOAD_MAX_*`.
