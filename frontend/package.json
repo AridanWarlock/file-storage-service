@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5174",
+    "test": "node --test",
     "build": "tsc --noEmit && vite build",
     "lint": "eslint . --max-warnings 0"
   },

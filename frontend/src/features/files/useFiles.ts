@@ -1,73 +1,76 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../shared/errorMessage'
 import type { FilePage, FileQuery, FilesGateway, PageSize, SortField } from './model'
 
-export function useFiles(listFiles: FilesGateway['list'], initialQuery: FileQuery, onError: (message: string) => void) {
-  const [query, setQuery] = useState(initialQuery)
-  const [page, setPage] = useState<FilePage & { query: FileQuery }>({ data: [], total: 0, query: initialQuery })
+export function useFiles(listFiles: FilesGateway['list'], initialQuery: FileQuery) {
+  const [request, setRequest] = useState({ query: initialQuery })
+  const [accepted, setAccepted] = useState<(FilePage & { query: FileQuery }) | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [revision, setRevision] = useState(0)
   const [selected, setSelected] = useState<number[]>([])
+  const pending = useRef<AbortController | null>(null)
+  const { query } = request
+  const page = accepted ?? { data: [], total: 0, query: initialQuery }
 
   useEffect(() => {
     const controller = new AbortController()
+    const { query } = request
+    pending.current = controller
     listFiles(query, controller.signal).then((next) => {
       if (controller.signal.aborted) return
       const lastOffset = Math.floor(Math.max(0, next.total - 1) / query.limit) * query.limit
       if (query.offset > lastOffset) {
-        setQuery({ ...query, offset: lastOffset })
+        setRequest({ query: { ...query, offset: lastOffset } })
         return
       }
-      setPage({ ...next, query })
+      setAccepted({ ...next, query })
       const visibleIds = new Set(next.data.map((file) => file.id))
       setSelected((ids) => ids.filter((id) => visibleIds.has(id)))
+      setError('')
       setLoading(false)
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return
-      const message = errorMessage(error)
-      setError(message)
-      onError(message)
+      setError(errorMessage(error))
       setLoading(false)
     })
     return () => controller.abort()
-  }, [listFiles, onError, query, revision])
+  }, [listFiles, request])
 
-  function change(next: FileQuery) {
+  function load(next: FileQuery, clearSelection: boolean) {
+    pending.current?.abort()
     setLoading(true)
-    setError('')
-    setSelected([])
-    setQuery(next)
+    if (clearSelection) setSelected([])
+    setRequest({ query: next })
   }
 
   return {
-    page, loading, error, selected,
+    page, loading, error, selected, accepted: accepted !== null,
+    retry: () => load(query, false),
     pageNumber: Math.floor(page.query.offset / page.query.limit) + 1,
     pageCount: Math.ceil(page.total / page.query.limit),
     find(name: string) {
       const filter = name.trim()
-      if (filter !== query.name) change({ ...query, name: filter, offset: 0 })
+      if (filter !== query.name) load({ ...query, name: filter, offset: 0 }, true)
+      else if (error && !loading) load(query, false)
     },
     sort: (field: SortField) => {
       let order: FileQuery['order'] = field === 'fileName' || field === 'mimeType' ? 'asc' : 'desc'
       if (field === query.sort) order = query.order === 'asc' ? 'desc' : 'asc'
-      change({ ...query, sort: field, order, offset: 0 })
+      load({ ...query, sort: field, order, offset: 0 }, true)
     },
     openPage: (number: number) => {
-      change({ ...query, offset: (number - 1) * query.limit })
+      load({ ...query, offset: (number - 1) * query.limit }, true)
     },
     setPageSize: (size: PageSize) => {
-      if (size !== query.limit) change({ ...query, limit: size, offset: 0 })
+      if (size !== query.limit) load({ ...query, limit: size, offset: 0 }, true)
     },
     refresh(name = query.name) {
       const filter = name.trim()
       if (filter !== query.name) {
-        change({ ...query, name: filter, offset: 0 })
+        load({ ...query, name: filter, offset: 0 }, true)
         return
       }
-      setLoading(true)
-      setError('')
-      setRevision((value) => value + 1)
+      load(query, false)
     },
     clearSelection: () => setSelected([]),
     toggle: (id: number) => {
