@@ -1,4 +1,5 @@
-import type { DeleteResult, FilePage, FileQuery, FilesGateway, UploadResult } from '../features/files/model'
+import type { FileQuery, FilesGateway, UploadResult } from '../features/files/model'
+import { decodeDeleteResults, decodeFilePage, decodeUploadResults } from './filesResponses'
 
 const filesPath = '/api/v1/files'
 
@@ -8,23 +9,24 @@ const errors: Record<string, string> = {
   'service unavailable': 'Сервис временно недоступен.',
 }
 
-function requestError(body: unknown, trace: string | null) {
+function requestError(body: unknown, status: number, trace: string | null) {
   const fields = typeof body === 'object' && body !== null ? body : {}
   const detail = 'detail' in fields && typeof fields.detail === 'string' ? fields.detail : ''
   const code = 'error' in fields && typeof fields.error === 'string' ? fields.error : ''
-  const reason = detail || (Object.hasOwn(errors, code) ? errors[code] : code) || 'Сервер не сообщил причину.'
+  const fallback = status >= 500 ? 'Сервис временно недоступен.' : 'Сервер отклонил запрос.'
+  const reason = detail || (Object.hasOwn(errors, code) ? errors[code] : code) || fallback
   const traceMessage = trace ? ` Код запроса: ${trace}.` : ''
   return new Error(reason + traceMessage)
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function request<T>(path: string, decode: (body: unknown) => T, options: RequestInit): Promise<T> {
   const response = await fetch(path, options)
+  const body: unknown = await response.json().catch(() => undefined)
   if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null)
     const trace = response.status >= 500 ? response.headers.get('X-Trace-ID') : null
-    throw requestError(body, trace)
+    throw requestError(body, response.status, trace)
   }
-  return await response.json() as T
+  return decode(body)
 }
 
 function listFiles(query: FileQuery, signal: AbortSignal) {
@@ -32,7 +34,7 @@ function listFiles(query: FileQuery, signal: AbortSignal) {
     limit: String(query.limit), offset: String(query.offset), sort: query.sort, order: query.order,
   })
   if (query.name) params.set('name', query.name)
-  return request<FilePage>(`${filesPath}?${params}`, { signal })
+  return request(`${filesPath}?${params}`, decodeFilePage, { signal })
 }
 
 function uploadFiles(files: File[], onProgress: (percent: number) => void) {
@@ -50,14 +52,16 @@ function uploadFiles(files: File[], onProgress: (percent: number) => void) {
     xhr.onload = () => {
       const result: unknown = xhr.response
       if (xhr.status < 200 || xhr.status >= 300) {
-        reject(requestError(result, xhr.status >= 500 ? xhr.getResponseHeader('X-Trace-ID') : null))
-      } else if (Array.isArray(result)) {
-        resolve(result as UploadResult[])
-      } else {
-        reject(new Error('Не удалось прочитать результат загрузки'))
+        reject(requestError(result, xhr.status, xhr.status >= 500 ? xhr.getResponseHeader('X-Trace-ID') : null))
+        return
+      }
+      try {
+        resolve(decodeUploadResults(result))
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error('Не удалось прочитать результат загрузки.'))
       }
     }
-    xhr.onerror = () => reject(new Error('Не удалось связаться с сервером'))
+    xhr.onerror = () => reject(new TypeError('Upload request failed'))
     xhr.onabort = () => reject(new Error('Загрузка прервана'))
     xhr.open('POST', filesPath)
     xhr.responseType = 'json'
@@ -66,7 +70,7 @@ function uploadFiles(files: File[], onProgress: (percent: number) => void) {
 }
 
 function deleteFiles(ids: number[]) {
-  return request<DeleteResult[]>(filesPath, {
+  return request(filesPath, decodeDeleteResults, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ids }),

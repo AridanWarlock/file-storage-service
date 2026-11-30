@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, SubmitEvent } from 'react'
 import { Check, ChevronsDown, FilePlus, FileText, Upload, X } from 'lucide-react'
 import { errorMessage } from '../../shared/errorMessage'
@@ -35,12 +35,23 @@ function uploadNotice(results: readonly UploadResult[]): Notice {
 export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }: Readonly<UploadPanelProps>) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  const uploading = useRef(false)
   const nextFileId = useRef(0)
   const [files, setFiles] = useState<readonly StagedFile[]>([])
   const { viewport, hint, update } = useScrollHint<HTMLUListElement>(files.length)
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<Notice | null>(null)
   const dismiss = useCallback(() => setError(null), [])
+
+  useEffect(() => {
+    function preventEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && uploading.current) event.preventDefault()
+    }
+
+    // Hiding the submit button can move focus outside the dialog during upload.
+    document.addEventListener('keydown', preventEscape, true)
+    return () => document.removeEventListener('keydown', preventEscape, true)
+  }, [])
 
   function reset() {
     setFiles([])
@@ -75,6 +86,7 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
       reportError(problem)
       return
     }
+    uploading.current = true
     onBusy(true)
     try {
       const results = await uploadFiles(batch, (percent) => {
@@ -86,6 +98,7 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
     } catch (error) {
       reportError(errorMessage(error))
     } finally {
+      uploading.current = false
       setProgress(null)
       onBusy(false)
     }
@@ -93,7 +106,7 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!busy && files.length > 0) void upload()
+    if (!uploading.current && files.length > 0) void upload()
   }
 
   return (
@@ -101,7 +114,8 @@ export function UploadPanel({ busy, disabled, onBusy, onUploaded, uploadFiles }:
       <button className="upload-trigger" type="button" disabled={disabled} onClick={() => dialog.current?.showModal()}>
         <Upload size={17} /> Загрузить файлы
       </button>
-      <dialog ref={dialog} aria-labelledby="upload-title" onClose={reset} onCancel={(event) => { if (busy) event.preventDefault() }}>
+      <dialog ref={dialog} aria-labelledby="upload-title" onClose={reset}
+        onCancel={(event) => { if (uploading.current) event.preventDefault() }}>
         <article className="upload-dialog">
           <header>
             <div className="dialog-title"><span className="dialog-icon"><Upload size={22} /></span><div>

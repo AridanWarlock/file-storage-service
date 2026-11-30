@@ -98,7 +98,8 @@ export function FileTable({ files, selected, disabled, loading, error, query, on
                   <time className="truncate" dateTime={file.uploadDate} title={fullDateFormat.format(new Date(file.uploadDate))}>{dateFormat.format(new Date(file.uploadDate))}</time>
                 </td>
                 <td>
-                  <a className="icon-button" href={downloadURL(file.id)} download aria-label={`Скачать ${file.fileName}`} title="Скачать">
+                  <a className="icon-button" href={disabled ? undefined : downloadURL(file.id)} download={!disabled}
+                    aria-disabled={disabled || undefined} aria-label={`Скачать ${file.fileName}`} title="Скачать">
                     <Download size={17} aria-hidden="true" />
                   </a>
                 </td>

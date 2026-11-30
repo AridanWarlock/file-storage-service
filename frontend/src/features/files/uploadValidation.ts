@@ -5,9 +5,14 @@ function readLimit(value: unknown, fallback: number) {
   return Number.isSafeInteger(limit) && limit > 0 ? limit : fallback
 }
 
-const maxFiles = readLimit(import.meta.env.VITE_UPLOAD_MAX_FILES, 20)
-const maxFileBytes = readLimit(import.meta.env.VITE_UPLOAD_MAX_FILE_BYTES, 256 * 1024 ** 2)
-const maxBodyBytes = readLimit(import.meta.env.VITE_UPLOAD_MAX_BODY_BYTES, 1024 ** 3)
+function configuredLimit(name: string, devValue: unknown, fallback: number) {
+  const meta = document.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)
+  return readLimit(meta?.content, readLimit(devValue, fallback))
+}
+
+const maxFiles = configuredLimit('upload-max-files', import.meta.env.VITE_UPLOAD_MAX_FILES, 20)
+const maxFileBytes = configuredLimit('upload-max-file-bytes', import.meta.env.VITE_UPLOAD_MAX_FILE_BYTES, 256 * 1024 ** 2)
+const maxBodyBytes = configuredLimit('upload-max-body-bytes', import.meta.env.VITE_UPLOAD_MAX_BODY_BYTES, 1024 ** 3)
 
 export function uploadProblem(files: readonly File[]) {
   // A multipart body also includes the part headers and boundaries.

@@ -3,14 +3,12 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-ARG UPLOAD_MAX_FILES
-ARG UPLOAD_MAX_FILE_BYTES
-ARG UPLOAD_MAX_BODY_BYTES
-RUN VITE_UPLOAD_MAX_FILES="${UPLOAD_MAX_FILES}" \
-    VITE_UPLOAD_MAX_FILE_BYTES="${UPLOAD_MAX_FILE_BYTES}" \
-    VITE_UPLOAD_MAX_BODY_BYTES="${UPLOAD_MAX_BODY_BYTES}" \
-    npm run build
+RUN npm run build
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /src/dist /usr/share/nginx/html
+ENV NGINX_ENVSUBST_FILTER=^API_UPSTREAM$ \
+    UPLOAD_MAX_FILES=20 UPLOAD_MAX_FILE_BYTES=268435456 UPLOAD_MAX_BODY_BYTES=1073741824
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+COPY --chmod=755 runtime-config.sh /docker-entrypoint.d/15-runtime-config.sh
+COPY --from=build /src/dist/index.html /etc/nginx/index.html.template
+COPY --from=build --chown=101:101 /src/dist /usr/share/nginx/html
